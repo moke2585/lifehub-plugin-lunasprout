@@ -163,14 +163,14 @@ internal object BaselineCyclePredictor : CyclePredictor {
  * - 月历区分已记录经期（实心）与预测经期（虚线）
  * - 派生值一律实时计算，不落库
  */
-object MoonbudPlugin : PluginModule {
-    const val PLUGIN_ID: String = "com.lifehub.plugin.moonbud"
+object LunaSproutPlugin : PluginModule {
+    const val PLUGIN_ID: String = "com.lifehub.plugin.lunasprout"
 
     override val pluginId: String = PLUGIN_ID
 
-    const val SOURCE_STATUS: String = "moonbud_status"
-    const val SOURCE_CALENDAR: String = "moonbud_calendar"
-    const val SOURCE_HISTORY: String = "moonbud_history"
+    const val SOURCE_STATUS: String = "lunasprout_status"
+    const val SOURCE_CALENDAR: String = "lunasprout_calendar"
+    const val SOURCE_HISTORY: String = "lunasprout_history"
 
     const val AI_TOOL_STATUS: String = "get_cycle_status"
     const val AI_TOOL_RECENT_PERIODS: String = "list_recent_periods"

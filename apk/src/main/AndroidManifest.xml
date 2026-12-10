@@ -7,17 +7,17 @@
 
         <meta-data
             android:name="com.lifehub.plugin.apk.id"
-            android:value="com.lifehub.plugin.moonbud" />
+            android:value="com.lifehub.plugin.lunasprout" />
         <meta-data
             android:name="com.lifehub.plugin.apk.protocol"
             android:value="1" />
         <meta-data
             android:name="com.lifehub.plugin.apk.assets"
-            android:value="plugins/com.lifehub.plugin.moonbud" />
+            android:value="plugins/com.lifehub.plugin.lunasprout" />
 
         <provider
-            android:name=".MoonbudApkProvider"
-            android:authorities="com.lifehub.plugin.moonbud.provider"
+            android:name=".LunaSproutApkProvider"
+            android:authorities="com.lifehub.plugin.lunasprout.provider"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.lifehub.plugin.apk.PROVIDER" />

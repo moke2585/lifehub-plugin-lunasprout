@@ -23,7 +23,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MoonbudPluginTest {
+class LunaSproutPluginTest {
 
     private val storage = FakePluginStorage()
     private val json = Json { ignoreUnknownKeys = true }
@@ -31,7 +31,7 @@ class MoonbudPluginTest {
 
     @Test
     fun coldStartShowsEmptyStatusAndStartAction() {
-        val status = data(MoonbudPlugin.SOURCE_STATUS)
+        val status = data(LunaSproutPlugin.SOURCE_STATUS)
 
         assertEquals("还没有记录", status.metrics.first().value)
         assertEquals("经期来了", status.primaryAction?.label)
@@ -41,7 +41,7 @@ class MoonbudPluginTest {
     fun startPeriodCreatesOngoingRecordWithPrediction() {
         insert(start = today.minusDays(30), end = today.minusDays(26))
 
-        val result = action(MoonbudPlugin.ACTION_START_PERIOD)
+        val result = action(LunaSproutPlugin.ACTION_START_PERIOD)
 
         assertTrue(result is PluginActionResult.Refresh)
         val ongoing = records().last()
@@ -51,14 +51,14 @@ class MoonbudPluginTest {
         assertEquals(today.minusDays(2).toString(), ongoing.predictedStartDate)
         assertEquals(PREDICTION_BASELINE, ongoing.predictionSource)
         assertEquals(DEFAULT_CYCLE_DAYS, ongoing.predictionCycleDays)
-        assertEquals("经期结束了", data(MoonbudPlugin.SOURCE_STATUS).primaryAction?.label)
+        assertEquals("经期结束了", data(LunaSproutPlugin.SOURCE_STATUS).primaryAction?.label)
     }
 
     @Test
     fun startPeriodIsRejectedWhenAlreadyOngoing() {
-        action(MoonbudPlugin.ACTION_START_PERIOD)
+        action(LunaSproutPlugin.ACTION_START_PERIOD)
 
-        val result = action(MoonbudPlugin.ACTION_START_PERIOD)
+        val result = action(LunaSproutPlugin.ACTION_START_PERIOD)
 
         assertTrue(result is PluginActionResult.Failure)
         assertEquals(1, records().size)
@@ -66,26 +66,26 @@ class MoonbudPluginTest {
 
     @Test
     fun endPeriodFillsEndDateAndUndoReopens() {
-        action(MoonbudPlugin.ACTION_START_PERIOD)
+        action(LunaSproutPlugin.ACTION_START_PERIOD)
         val id = records().single().id
 
-        val ended = action(MoonbudPlugin.ACTION_END_PERIOD, mapOf("id" to id))
+        val ended = action(LunaSproutPlugin.ACTION_END_PERIOD, mapOf("id" to id))
 
         assertTrue(ended is PluginActionResult.Refresh)
         assertEquals(today.toString(), records().single().endDate)
-        assertEquals("经期来了", data(MoonbudPlugin.SOURCE_STATUS).primaryAction?.label)
+        assertEquals("经期来了", data(LunaSproutPlugin.SOURCE_STATUS).primaryAction?.label)
 
-        action(MoonbudPlugin.ACTION_REOPEN_PERIOD, mapOf("id" to id))
+        action(LunaSproutPlugin.ACTION_REOPEN_PERIOD, mapOf("id" to id))
         assertNull(records().single().endDate)
     }
 
     @Test
     fun endPeriodRejectsEndBeforeStart() {
-        action(MoonbudPlugin.ACTION_START_PERIOD)
+        action(LunaSproutPlugin.ACTION_START_PERIOD)
         val id = records().single().id
 
         val result = action(
-            MoonbudPlugin.ACTION_END_PERIOD,
+            LunaSproutPlugin.ACTION_END_PERIOD,
             mapOf("id" to id, "endDate" to today.minusDays(1).toString()),
         )
 
@@ -98,13 +98,13 @@ class MoonbudPluginTest {
         insert(start = today.minusDays(20), end = today.minusDays(16))
 
         val future = action(
-            MoonbudPlugin.ACTION_SAVE_RECORD,
+            LunaSproutPlugin.ACTION_SAVE_RECORD,
             mapOf("startDate" to today.plusDays(1).toString()),
         )
         assertTrue(future is PluginActionResult.Failure)
 
         val overlap = action(
-            MoonbudPlugin.ACTION_SAVE_RECORD,
+            LunaSproutPlugin.ACTION_SAVE_RECORD,
             mapOf(
                 "startDate" to today.minusDays(18).toString(),
                 "endDate" to today.minusDays(14).toString(),
@@ -119,11 +119,11 @@ class MoonbudPluginTest {
         val first = insert(start = today.minusDays(40), end = today.minusDays(36))
         insert(start = today.minusDays(12), end = today.minusDays(8))
 
-        val before = data(MoonbudPlugin.SOURCE_HISTORY).items.first()
+        val before = data(LunaSproutPlugin.SOURCE_HISTORY).items.first()
         assertTrue(before.subtitle.contains("周期 28 天"))
 
         action(
-            MoonbudPlugin.ACTION_SAVE_RECORD,
+            LunaSproutPlugin.ACTION_SAVE_RECORD,
             mapOf(
                 "id" to first,
                 "startDate" to today.minusDays(38).toString(),
@@ -132,9 +132,9 @@ class MoonbudPluginTest {
             ),
         )
 
-        val after = data(MoonbudPlugin.SOURCE_HISTORY).items.first()
+        val after = data(LunaSproutPlugin.SOURCE_HISTORY).items.first()
         assertTrue(after.subtitle.contains("周期 26 天"))
-        val edited = data(MoonbudPlugin.SOURCE_HISTORY).items.first { it.id == first }
+        val edited = data(LunaSproutPlugin.SOURCE_HISTORY).items.first { it.id == first }
         assertEquals("痛经", edited.footer)
     }
 
@@ -144,7 +144,7 @@ class MoonbudPluginTest {
         insert(start = today.minusDays(10), end = today.minusDays(6))
 
         val result = action(
-            MoonbudPlugin.ACTION_SAVE_RECORD,
+            LunaSproutPlugin.ACTION_SAVE_RECORD,
             mapOf(
                 "startDate" to today.minusDays(32).toString(),
                 "endDate" to today.minusDays(28).toString(),
@@ -161,7 +161,7 @@ class MoonbudPluginTest {
     @Test
     fun firstRecordHasNoPrediction() {
         val result = action(
-            MoonbudPlugin.ACTION_SAVE_RECORD,
+            LunaSproutPlugin.ACTION_SAVE_RECORD,
             mapOf("startDate" to today.minusDays(5).toString()),
         )
 
@@ -173,7 +173,7 @@ class MoonbudPluginTest {
     fun deleteRecordRemovesIt() {
         val id = insert(start = today.minusDays(20), end = today.minusDays(16))
 
-        val result = action(MoonbudPlugin.ACTION_DELETE_RECORD, mapOf("id" to id))
+        val result = action(LunaSproutPlugin.ACTION_DELETE_RECORD, mapOf("id" to id))
 
         assertTrue(result is PluginActionResult.Refresh)
         assertTrue(records().isEmpty())
@@ -182,13 +182,13 @@ class MoonbudPluginTest {
     @Test
     fun saveProfileValidatesRanges() {
         val tooShort = action(
-            MoonbudPlugin.ACTION_SAVE_PROFILE,
+            LunaSproutPlugin.ACTION_SAVE_PROFILE,
             mapOf("defaultCycleDays" to "10", "defaultPeriodDays" to "5"),
         )
         assertTrue(tooShort is PluginActionResult.Failure)
 
         val saved = action(
-            MoonbudPlugin.ACTION_SAVE_PROFILE,
+            LunaSproutPlugin.ACTION_SAVE_PROFILE,
             mapOf(
                 "defaultCycleDays" to "30",
                 "defaultPeriodDays" to "6",
@@ -213,14 +213,14 @@ class MoonbudPluginTest {
         insert(start = today.minusDays(28), end = today.minusDays(24))
 
         val recordedMonth = data(
-            MoonbudPlugin.SOURCE_CALENDAR,
+            LunaSproutPlugin.SOURCE_CALENDAR,
             mapOf("anchor" to today.minusDays(26).toString()),
         ).calendar!!
         val recorded = recordedMonth.days.first { it.date == today.minusDays(26).toString() }
         assertEquals(PluginCalendarMarkStyle.SOLID, recorded.marks.single().style)
 
         val currentMonth = data(
-            MoonbudPlugin.SOURCE_CALENDAR,
+            LunaSproutPlugin.SOURCE_CALENDAR,
             mapOf("anchor" to today.toString()),
         ).calendar!!
         val todayCell = currentMonth.days.first { it.date == today.toString() }
@@ -233,15 +233,15 @@ class MoonbudPluginTest {
     fun aiToolsReturnDatesWithoutNote() {
         insert(start = today.minusDays(30), end = today.minusDays(26), note = "痛经")
 
-        val status = MoonbudPlugin.executeAiTool(
-            aiRequest(MoonbudPlugin.AI_TOOL_STATUS),
+        val status = LunaSproutPlugin.executeAiTool(
+            aiRequest(LunaSproutPlugin.AI_TOOL_STATUS),
             storage,
         )
         assertTrue(status.ok)
         assertTrue(status.result!!.data.toString().contains("nextPredictedStartDate"))
 
-        val recent = MoonbudPlugin.executeAiTool(
-            aiRequest(MoonbudPlugin.AI_TOOL_RECENT_PERIODS),
+        val recent = LunaSproutPlugin.executeAiTool(
+            aiRequest(LunaSproutPlugin.AI_TOOL_RECENT_PERIODS),
             storage,
         )
         assertTrue(recent.ok)
@@ -252,7 +252,7 @@ class MoonbudPluginTest {
 
     @Test
     fun aiToolRejectsUnknownTool() {
-        val response = MoonbudPlugin.executeAiTool(aiRequest("unknown_tool"), storage)
+        val response = LunaSproutPlugin.executeAiTool(aiRequest("unknown_tool"), storage)
 
         assertFalse(response.ok)
     }
@@ -279,12 +279,12 @@ class MoonbudPluginTest {
         .sortedBy { it.startDate }
 
     private fun action(actionId: String, params: Map<String, String> = emptyMap()): PluginActionResult {
-        val handler = MoonbudPlugin.actionHandlers[actionId]
+        val handler = LunaSproutPlugin.actionHandlers[actionId]
             ?: error("未注册动作 $actionId")
         return handler.handle(
             PluginActionContext(
                 request = PluginActionRequest(
-                    pluginId = MoonbudPlugin.PLUGIN_ID,
+                    pluginId = LunaSproutPlugin.PLUGIN_ID,
                     pageId = "home",
                     actionId = actionId,
                     params = params,
@@ -295,12 +295,12 @@ class MoonbudPluginTest {
     }
 
     private fun data(sourceId: String, params: Map<String, String> = emptyMap()): PluginDataResult {
-        val handler = MoonbudPlugin.dataHandlers[dataSourceKey(MoonbudPlugin.PLUGIN_ID, sourceId)]
+        val handler = LunaSproutPlugin.dataHandlers[dataSourceKey(LunaSproutPlugin.PLUGIN_ID, sourceId)]
             ?: error("未注册数据源 $sourceId")
         return handler.load(
             PluginPageDataContext(
                 request = PluginPageDataRequest(
-                    pluginId = MoonbudPlugin.PLUGIN_ID,
+                    pluginId = LunaSproutPlugin.PLUGIN_ID,
                     pageId = "home",
                     sourceId = sourceId,
                     params = params,
@@ -311,7 +311,7 @@ class MoonbudPluginTest {
     }
 
     private fun aiRequest(tool: String) = PluginAiToolCallRequest(
-        pluginId = MoonbudPlugin.PLUGIN_ID,
+        pluginId = LunaSproutPlugin.PLUGIN_ID,
         tool = tool,
         arguments = JsonObject(emptyMap()),
         requestId = "req_test",

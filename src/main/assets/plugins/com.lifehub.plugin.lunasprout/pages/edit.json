@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 1,
   "pageId": "edit",
   "title": "经期记录",
   "nodes": [
@@ -28,7 +28,7 @@
       "label": "保存",
       "action": {
         "type": "host",
-        "actionId": "com.lifehub.plugin.moonbud.save_record"
+        "actionId": "com.lifehub.plugin.lunasprout.save_record"
       }
     }
   ]

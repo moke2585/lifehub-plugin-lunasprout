@@ -40,7 +40,7 @@
       "label": "保存",
       "action": {
         "type": "host",
-        "actionId": "com.lifehub.plugin.moonbud.save_profile"
+        "actionId": "com.lifehub.plugin.lunasprout.save_profile"
       }
     }
   ],
@@ -75,7 +75,7 @@
         "label": "保存",
         "action": {
           "type": "host",
-          "actionId": "com.lifehub.plugin.moonbud.save_profile"
+          "actionId": "com.lifehub.plugin.lunasprout.save_profile"
         }
       }
     ]

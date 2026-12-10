@@ -1,4 +1,4 @@
-package com.lifehub.plugin.moonbud.apk
+package com.lifehub.plugin.lunasprout.apk
 
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -7,7 +7,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.Process
-import com.lifehub.app.plugins.MoonbudPlugin
+import com.lifehub.app.plugins.LunaSproutPlugin
 import com.lifehub.pluginapi.PluginActionContext
 import com.lifehub.pluginapi.PluginActionRequest
 import com.lifehub.pluginapi.PluginAiToolCallRequest
@@ -29,13 +29,13 @@ import kotlinx.serialization.json.JsonObject
  *
  * 宿主只通过 JSON 调用 provider；页面仍由宿主渲染，插件不包含 Compose。
  */
-class MoonbudApkProvider : ContentProvider() {
+class LunaSproutApkProvider : ContentProvider() {
 
-    private lateinit var storage: MoonbudApkStorage
+    private lateinit var storage: LunaSproutApkStorage
     private val json = PluginApkProtocol.json
 
     override fun onCreate(): Boolean {
-        storage = MoonbudApkStorage(requireNotNull(context))
+        storage = LunaSproutApkStorage(requireNotNull(context))
         return true
     }
 
@@ -64,10 +64,10 @@ class MoonbudApkProvider : ContentProvider() {
                     val request = json.decodeFromString<PluginActionRequest>(
                         arg ?: return errorBundle("缺少 action 请求"),
                     )
-                    if (request.pluginId != MoonbudPlugin.PLUGIN_ID) {
+                    if (request.pluginId != LunaSproutPlugin.PLUGIN_ID) {
                         return errorBundle("插件 ID 不匹配：${request.pluginId}")
                     }
-                    val handler = MoonbudPlugin.actionHandlers[request.actionId]
+                    val handler = LunaSproutPlugin.actionHandlers[request.actionId]
                         ?: return errorBundle("未注册的插件动作：${request.actionId}")
                     val result = handler.handle(
                         PluginActionContext(
@@ -85,10 +85,10 @@ class MoonbudApkProvider : ContentProvider() {
                     val request = json.decodeFromString<PluginPageDataRequest>(
                         arg ?: return errorBundle("缺少数据请求"),
                     )
-                    if (request.pluginId != MoonbudPlugin.PLUGIN_ID) {
+                    if (request.pluginId != LunaSproutPlugin.PLUGIN_ID) {
                         return errorBundle("插件 ID 不匹配：${request.pluginId}")
                     }
-                    val handler = MoonbudPlugin.dataHandlers["${request.pluginId}/${request.sourceId}"]
+                    val handler = LunaSproutPlugin.dataHandlers["${request.pluginId}/${request.sourceId}"]
                         ?: return errorBundle("未注册的数据源：${request.sourceId}")
                     val result = handler.load(
                         PluginPageDataContext(
@@ -106,7 +106,7 @@ class MoonbudApkProvider : ContentProvider() {
                     val request = json.decodeFromString<PluginAiToolCallRequest>(
                         arg ?: return errorBundle("缺少 AI 工具请求"),
                     )
-                    if (request.pluginId != MoonbudPlugin.PLUGIN_ID) {
+                    if (request.pluginId != LunaSproutPlugin.PLUGIN_ID) {
                         return errorBundle("插件 ID 不匹配：${request.pluginId}")
                     }
                     if (request.protocol != AI_TOOL_PROTOCOL) {
@@ -136,7 +136,7 @@ class MoonbudApkProvider : ContentProvider() {
                             issues.take(3).joinToString("；") { "${it.path}: ${it.message}" },
                         )
                     }
-                    jsonBundle(json.encodeToString(MoonbudPlugin.executeAiTool(request, storage)))
+                    jsonBundle(json.encodeToString(LunaSproutPlugin.executeAiTool(request, storage)))
                 }
 
                 PluginApkProtocol.METHOD_EXPORT_BACKUP -> jsonBundle(storage.exportSnapshot())
@@ -181,7 +181,7 @@ class MoonbudApkProvider : ContentProvider() {
     private fun readAsset(path: String): String {
         require(PluginPathRules.isSafeRelativePath(path)) { "插件资产路径不安全：$path" }
         return requireNotNull(context).assets
-            .open("plugins/${MoonbudPlugin.PLUGIN_ID}/$path")
+            .open("plugins/${LunaSproutPlugin.PLUGIN_ID}/$path")
             .bufferedReader()
             .use { it.readText() }
     }

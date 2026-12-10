@@ -1,11 +1,11 @@
-package com.lifehub.plugin.moonbud.apk
+package com.lifehub.plugin.lunasprout.apk
 
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import com.lifehub.app.plugins.MoonbudPlugin
+import com.lifehub.app.plugins.LunaSproutPlugin
 import com.lifehub.pluginapi.PluginApkProtocol
 import com.lifehub.pluginapi.PluginDataSnapshot
 import com.lifehub.pluginapi.PluginRecord
@@ -21,7 +21,7 @@ import kotlinx.serialization.encodeToString
  * 月芽 APK 插件自己的 SQLite 存储。插件拥有独立数据库，宿主不能直接读写。
  * 备份通过 [exportSnapshot] / [importSnapshot] 走 provider。
  */
-class MoonbudApkStorage(context: Context) : PluginStorage {
+class LunaSproutApkStorage(context: Context) : PluginStorage {
 
     private val helper = Helper(context.applicationContext)
     private val json = PluginApkProtocol.json
@@ -159,7 +159,7 @@ class MoonbudApkStorage(context: Context) : PluginStorage {
 
     fun exportSnapshot(): String {
         val snapshot = PluginDataSnapshot(
-            pluginId = MoonbudPlugin.PLUGIN_ID,
+            pluginId = LunaSproutPlugin.PLUGIN_ID,
             dataSchemaVersion = DATA_SCHEMA_VERSION,
             collections = collections().map { collection ->
                 PluginSnapshotCollection(
@@ -178,7 +178,7 @@ class MoonbudApkStorage(context: Context) : PluginStorage {
             "备份数据超过 Binder 负载上限"
         }
         val snapshot = json.decodeFromString<PluginDataSnapshot>(raw)
-        require(snapshot.pluginId == MoonbudPlugin.PLUGIN_ID) {
+        require(snapshot.pluginId == LunaSproutPlugin.PLUGIN_ID) {
             "备份插件 ID 不匹配：${snapshot.pluginId}"
         }
         require(snapshot.dataSchemaVersion == DATA_SCHEMA_VERSION) {
@@ -284,7 +284,7 @@ class MoonbudApkStorage(context: Context) : PluginStorage {
     companion object {
         const val DATA_SCHEMA_VERSION: Int = 1
 
-        private const val DATABASE_NAME = "lifehub_moonbud_plugin.db"
+        private const val DATABASE_NAME = "lifehub_lunasprout_plugin.db"
         private const val DATABASE_VERSION = 1
         private const val TABLE_RECORDS = "records"
         private const val COL_COLLECTION = "collection"

@@ -1,10 +1,10 @@
 {
-  "pluginId": "com.lifehub.plugin.moonbud",
+  "pluginId": "com.lifehub.plugin.lunasprout",
   "name": "月芽",
   "version": "1.0.0",
   "description": "轻量、隐私优先的经期记录与周期预测：一键打卡、月历回溯、28 天基准预测，数据只保存在本机。",
   "publisher": "LifeHub",
-  "icon": "moonbud",
+  "icon": "lunasprout",
   "minHostVersion": 1,
   "pluginSdkVersion": 1,
   "capabilities": [
@@ -50,7 +50,7 @@
       "title": "经期",
       "size": "small",
       "priority": 90,
-      "sourceId": "moonbud_status",
+      "sourceId": "lunasprout_status",
       "sensitive": true,
       "action": {
         "type": "navigate",

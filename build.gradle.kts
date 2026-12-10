@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "com.lifehub.plugins.moonbud"
+    namespace = "com.lifehub.plugins.lunasprout"
     compileSdk = 36
 
     defaultConfig {

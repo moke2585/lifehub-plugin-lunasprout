@@ -15,33 +15,33 @@
   "nodes": [
     {
       "type": "metrics",
-      "sourceId": "moonbud_status"
+      "sourceId": "lunasprout_status"
     },
     {
       "type": "actionButton",
-      "sourceId": "moonbud_status"
+      "sourceId": "lunasprout_status"
     },
     {
       "type": "periodNav",
-      "sourceId": "moonbud_calendar",
+      "sourceId": "lunasprout_calendar",
       "anchorId": "anchor",
       "shiftAction": {
         "type": "host",
-        "actionId": "com.lifehub.plugin.moonbud.shift_month"
+        "actionId": "com.lifehub.plugin.lunasprout.shift_month"
       },
       "resetLabel": "今天"
     },
     {
       "type": "calendar",
-      "sourceId": "moonbud_calendar",
+      "sourceId": "lunasprout_calendar",
       "dayAction": {
         "type": "host",
-        "actionId": "com.lifehub.plugin.moonbud.select_day"
+        "actionId": "com.lifehub.plugin.lunasprout.select_day"
       }
     },
     {
       "type": "recordList",
-      "sourceId": "moonbud_history",
+      "sourceId": "lunasprout_history",
       "emptyTitle": "还没有经期记录",
       "emptyMessage": "点「经期来了」开始记录，或补录一次历史经期。"
     },
@@ -51,7 +51,7 @@
       "emphasis": "secondary",
       "action": {
         "type": "host",
-        "actionId": "com.lifehub.plugin.moonbud.open_settings"
+        "actionId": "com.lifehub.plugin.lunasprout.open_settings"
       }
     }
   ]

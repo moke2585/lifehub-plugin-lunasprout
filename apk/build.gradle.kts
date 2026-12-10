@@ -23,11 +23,11 @@ val hasReleaseSigning = listOf(
 ).all { !it.isNullOrBlank() }
 
 android {
-    namespace = "com.lifehub.plugin.moonbud.apk"
+    namespace = "com.lifehub.plugin.lunasprout.apk"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.lifehub.plugin.moonbud"
+        applicationId = "com.lifehub.plugin.lunasprout"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -72,7 +72,7 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":plugins:moonbud"))
+    implementation(project(":plugins:lunasprout"))
     implementation(project(":plugin-api"))
     implementation(project(":plugin-runtime"))
     implementation(libs.kotlinx.serialization.json)
