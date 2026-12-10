@@ -23,7 +23,7 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 | `src/main/assets/plugins/com.lifehub.plugin.lunasprout/pages-v2/*.json` | 3 个声明式页面（v2 源文件） |
 | `src/main/assets/plugins/com.lifehub.plugin.lunasprout/pages/*.json` | 由宿主 `tools/generate_v1_pages.py` 生成，不要手工编辑 |
 | `src/main/assets/plugins/com.lifehub.plugin.lunasprout/ai_tools.json` | 两个只读 AI 工具的 schema |
-| `src/test/java/com/lifehub/app/plugins/LunaSproutPluginTest.kt` | 12 项单元测试 |
+| `src/test/java/com/lifehub/app/plugins/LunaSproutPluginTest.kt` | 14 项单元测试 |
 | `apk/build.gradle.kts` | `:plugins:lunasprout-apk` application |
 | `apk/src/main/java/com/lifehub/plugin/lunasprout/apk/LunaSproutApkProvider.kt` | provider 方法分发 |
 | `apk/src/main/java/com/lifehub/plugin/lunasprout/apk/LunaSproutApkStorage.kt` | 插件自有 SQLite + 快照导入导出 |
@@ -47,6 +47,14 @@ cd ..\lifehub
 .\gradlew.bat :dev-harness:validatePlugins
 .\gradlew.bat :plugins:lunasprout-apk:assembleDebug
 ```
+
+## 发布
+
+- `manifest.version` 与 `apk/build.gradle.kts` 的 `versionName` 必须一致。
+- 发布前提升 `versionCode`。
+- 推送 `v*` 标签运行 `.github/workflows/release.yml`；需要 `LIFEHUB_KEYSTORE_BASE64`、`LIFEHUB_RELEASE_STORE_PASSWORD`、`LIFEHUB_RELEASE_KEY_ALIAS`、`LIFEHUB_RELEASE_KEY_PASSWORD`。
+- 工作流默认检出宿主 `develop`（需包含 `:plugins:lunasprout` 接入）；宿主合并到 `main` 后可把默认 ref 改为 `main`。
+- 索引仓库扫描 Release 后开 PR，合并后签名 `registry.json`。
 
 ## 约定与陷阱
 

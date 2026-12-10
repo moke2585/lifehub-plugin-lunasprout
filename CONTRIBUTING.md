@@ -36,7 +36,8 @@ python tools/generate_v1_pages.py --check
 
 ## 发布
 
-- 推送 `v*` 标签运行 `.github/workflows/release.yml`，需要四个签名 Secrets。
+- 推送 `v*` 标签运行 `.github/workflows/release.yml`，需要 `LIFEHUB_KEYSTORE_BASE64`、`LIFEHUB_RELEASE_STORE_PASSWORD`、`LIFEHUB_RELEASE_KEY_ALIAS`、`LIFEHUB_RELEASE_KEY_PASSWORD`。
+- 工作流默认检出宿主 `develop`（需包含 `:plugins:lunasprout` 接入）；宿主合并到 `main` 后可把默认 ref 改为 `main`。
 - 索引仓库的扫描 PR 合并后签名 `registry.json`。
 
 ## 提交格式
