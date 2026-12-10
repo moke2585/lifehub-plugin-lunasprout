@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 2,
+  "pageId": "edit",
+  "title": "经期记录",
+  "nodes": [
+    {
+      "type": "datePicker",
+      "id": "startDate",
+      "placeholder": "选择开始日期",
+      "defaultToday": false
+    },
+    {
+      "type": "dateWheel",
+      "id": "endDate",
+      "label": "结束日期",
+      "allowEmpty": true,
+      "emptyLabel": "进行中"
+    },
+    {
+      "type": "input",
+      "id": "note",
+      "label": "备注",
+      "placeholder": "例如：痛经、流量偏多（可选）",
+      "multiline": true
+    },
+    {
+      "type": "button",
+      "label": "保存",
+      "action": {
+        "type": "host",
+        "actionId": "com.lifehub.plugin.moonbud.save_record"
+      }
+    }
+  ]
+}

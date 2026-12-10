@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/plugin_name">
+
+        <meta-data
+            android:name="com.lifehub.plugin.apk.id"
+            android:value="com.lifehub.plugin.moonbud" />
+        <meta-data
+            android:name="com.lifehub.plugin.apk.protocol"
+            android:value="1" />
+        <meta-data
+            android:name="com.lifehub.plugin.apk.assets"
+            android:value="plugins/com.lifehub.plugin.moonbud" />
+
+        <provider
+            android:name=".MoonbudApkProvider"
+            android:authorities="com.lifehub.plugin.moonbud.provider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.lifehub.plugin.apk.PROVIDER" />
+            </intent-filter>
+        </provider>
+    </application>
+
+</manifest>

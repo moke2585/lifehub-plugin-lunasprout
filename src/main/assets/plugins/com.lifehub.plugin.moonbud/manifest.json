@@ -1,0 +1,74 @@
+{
+  "pluginId": "com.lifehub.plugin.moonbud",
+  "name": "月芽",
+  "version": "1.0.0",
+  "description": "轻量、隐私优先的经期记录与周期预测：一键打卡、月历回溯、28 天基准预测，数据只保存在本机。",
+  "publisher": "LifeHub",
+  "icon": "moonbud",
+  "minHostVersion": 1,
+  "pluginSdkVersion": 1,
+  "capabilities": [
+    {
+      "id": "ui.action",
+      "reason": "处理经期开始/结束打卡、补录、编辑、删除与设置保存"
+    },
+    {
+      "id": "storage.private",
+      "reason": "保存经期记录与个人设置"
+    }
+  ],
+  "entryPage": "home",
+  "pages": [
+    {
+      "id": "home",
+      "title": "月芽",
+      "file": "pages/home.json",
+      "fileV2": "pages-v2/home.json"
+    },
+    {
+      "id": "edit",
+      "title": "经期记录",
+      "file": "pages/edit.json",
+      "fileV2": "pages-v2/edit.json"
+    },
+    {
+      "id": "settings",
+      "title": "设置",
+      "file": "pages/settings.json",
+      "fileV2": "pages-v2/settings.json"
+    }
+  ],
+  "dataSchemaVersion": 1,
+  "quickCreate": {
+    "pageId": "edit",
+    "label": "补录经期"
+  },
+  "homeWidgets": [
+    {
+      "id": "cycle_status",
+      "type": "summary",
+      "title": "经期",
+      "size": "small",
+      "priority": 90,
+      "sourceId": "moonbud_status",
+      "sensitive": true,
+      "action": {
+        "type": "navigate",
+        "pageId": "home"
+      }
+    }
+  ],
+  "aiTools": [
+    {
+      "name": "get_cycle_status",
+      "description": "查询经期状态：是否在经期、经期第几天、距下次预计开始的天数与上次周期天数",
+      "riskLevel": "read_only"
+    },
+    {
+      "name": "list_recent_periods",
+      "description": "查询最近若干次经期的起止日期、持续天数、周期天数与预测偏差（不含备注）",
+      "riskLevel": "read_only"
+    }
+  ],
+  "aiToolsFile": "ai_tools.json"
+}

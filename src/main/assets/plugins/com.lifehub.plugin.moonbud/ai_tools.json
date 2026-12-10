@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "tools": [
+    {
+      "name": "get_cycle_status",
+      "riskLevel": "read_only",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_recent_periods",
+      "riskLevel": "read_only",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "default": 6,
+            "description": "最多返回的经期次数，默认 6"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

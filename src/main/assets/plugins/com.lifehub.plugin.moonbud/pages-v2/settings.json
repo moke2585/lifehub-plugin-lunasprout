@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "pageId": "settings",
+  "title": "设置",
+  "nodes": [
+    {
+      "type": "slider",
+      "id": "defaultCycleDays",
+      "label": "默认周期天数",
+      "min": 15,
+      "max": 60,
+      "step": 1,
+      "defaultValue": 28,
+      "unit": "天"
+    },
+    {
+      "type": "slider",
+      "id": "defaultPeriodDays",
+      "label": "默认经期天数",
+      "min": 1,
+      "max": 15,
+      "step": 1,
+      "defaultValue": 5,
+      "unit": "天"
+    },
+    {
+      "type": "input",
+      "id": "birthYear",
+      "label": "出生年份",
+      "placeholder": "可选，例如 1998"
+    },
+    {
+      "type": "input",
+      "id": "weightKg",
+      "label": "体重（公斤）",
+      "placeholder": "可选，例如 52.5"
+    },
+    {
+      "type": "button",
+      "label": "保存",
+      "action": {
+        "type": "host",
+        "actionId": "com.lifehub.plugin.moonbud.save_profile"
+      }
+    }
+  ],
+  "x-v1": {
+    "nodes": [
+      {
+        "type": "input",
+        "id": "defaultCycleDays",
+        "label": "默认周期天数",
+        "placeholder": "15–60"
+      },
+      {
+        "type": "input",
+        "id": "defaultPeriodDays",
+        "label": "默认经期天数",
+        "placeholder": "1–15"
+      },
+      {
+        "type": "input",
+        "id": "birthYear",
+        "label": "出生年份",
+        "placeholder": "可选，例如 1998"
+      },
+      {
+        "type": "input",
+        "id": "weightKg",
+        "label": "体重（公斤）",
+        "placeholder": "可选，例如 52.5"
+      },
+      {
+        "type": "button",
+        "label": "保存",
+        "action": {
+          "type": "host",
+          "actionId": "com.lifehub.plugin.moonbud.save_profile"
+        }
+      }
+    ]
+  }
+}

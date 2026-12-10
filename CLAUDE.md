@@ -1,0 +1,65 @@
+# CLAUDE.md — 月芽插件
+
+本文件供 AI 助手快速理解本仓库。开始前同时阅读 `README.md` 与宿主 [CLAUDE.md](https://github.com/moke2585/lifehub/blob/main/CLAUDE.md)。
+
+## 项目定位
+
+LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲染页面，插件通过 `ContentProvider` 提供 manifest、页面、action、data 与备份。
+
+- 插件 ID / APK 包名：`com.lifehub.plugin.moonbud`
+- Provider authority：`com.lifehub.plugin.moonbud.provider`
+- 版本 1.0.0（versionCode 1），数据 schema 1
+- 页面 3（home / edit / settings），action 9
+- 能力：`ui.action`、`storage.private`
+- APK 协议 v1（内联，不使用分片）
+
+## 模块与关键文件
+
+| 路径 | 作用 |
+|---|---|
+| `build.gradle.kts` | `:plugins:moonbud` 共享库 |
+| `src/main/java/com/lifehub/app/plugins/MoonbudPlugin.kt` | 模块入口、action/data handler、模型、派生计算、预测器、AI 工具 |
+| `src/main/assets/plugins/com.lifehub.plugin.moonbud/manifest.json` | manifest、页面、快捷创建、小组件、AI 工具声明 |
+| `src/main/assets/plugins/com.lifehub.plugin.moonbud/pages-v2/*.json` | 3 个声明式页面（v2 源文件） |
+| `src/main/assets/plugins/com.lifehub.plugin.moonbud/pages/*.json` | 由宿主 `tools/generate_v1_pages.py` 生成，不要手工编辑 |
+| `src/main/assets/plugins/com.lifehub.plugin.moonbud/ai_tools.json` | 两个只读 AI 工具的 schema |
+| `src/test/java/com/lifehub/app/plugins/MoonbudPluginTest.kt` | 12 项单元测试 |
+| `apk/build.gradle.kts` | `:plugins:moonbud-apk` application |
+| `apk/src/main/java/com/lifehub/plugin/moonbud/apk/MoonbudApkProvider.kt` | provider 方法分发 |
+| `apk/src/main/java/com/lifehub/plugin/moonbud/apk/MoonbudApkStorage.kt` | 插件自有 SQLite + 快照导入导出 |
+
+## 数据
+
+| 集合 | 内容 |
+|---|---|
+| `cycle_profile` | 默认周期/经期天数、出生年份、体重；单条 `id: default` |
+| `cycle_records` | 经期记录流水 |
+
+派生值不落库：`CycleCalculator` 实时计算经期天数、周期天数、预测偏差；`BaselineCyclePredictor` 按 `last.startDate + defaultCycleDays` 预测。预测器通过 `CyclePredictor` 接口抽象，后续接入自适应算法或端侧神经网络时新增实现即可，不要改动记录结构与页面。
+
+## 构建与测试
+
+本仓库不能单独构建，需要与 `lifehub` 同级：
+
+```powershell
+cd ..\lifehub
+.\gradlew.bat :plugins:moonbud:testDebugUnitTest
+.\gradlew.bat :dev-harness:validatePlugins
+.\gradlew.bat :plugins:moonbud-apk:assembleDebug
+```
+
+## 约定与陷阱
+
+- 日期一律 `yyyy-MM-dd` 字符串；不要引入时区换算。
+- 修改页面时只改 `pages-v2/`，再运行宿主 `python tools/generate_v1_pages.py` 生成 `pages/`。
+- 派生值不要落库；新增字段要兼容旧数据。
+- AI 工具保持只读，且不返回 `note` 正文。
+- 不要把宿主 Compose、市场或备份管理器引入插件模块。
+
+## 提交格式
+
+```text
+[feat]: 新增经期记录编辑
+[fix]: 修复跨月周期天数计算
+[docs]: 更新数据字段说明
+```
