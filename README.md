@@ -1,9 +1,9 @@
-# 月芽（Moonbud）
+# 月芽（LunaSprout）
 
 LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲染页面，插件通过 `ContentProvider` 提供 manifest、页面、action、data 与备份。
 
-- 插件 ID / APK 包名：`com.lifehub.plugin.moonbud`
-- Provider authority：`com.lifehub.plugin.moonbud.provider`
+- 插件 ID / APK 包名：`com.lifehub.plugin.lunasprout`
+- Provider authority：`com.lifehub.plugin.lunasprout.provider`
 - 版本 1.0.0（versionCode 1），数据 schema 1
 - 页面 3，action 9
 - 能力：`ui.action`、`storage.private`
@@ -37,12 +37,12 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 
 ```powershell
 cd ..\lifehub
-.\gradlew.bat :plugins:moonbud:testDebugUnitTest
+.\gradlew.bat :plugins:lunasprout:testDebugUnitTest
 .\gradlew.bat :dev-harness:validatePlugins
-.\gradlew.bat :plugins:moonbud-apk:assembleDebug
+.\gradlew.bat :plugins:lunasprout-apk:assembleDebug
 ```
 
-产物：`apk/build/outputs/apk/debug/moonbud-apk-debug.apk`。
+产物：`apk/build/outputs/apk/debug/lunasprout-apk-debug.apk`。
 
 ## 发布
 

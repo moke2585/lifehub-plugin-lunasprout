@@ -6,8 +6,8 @@
 
 LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲染页面，插件通过 `ContentProvider` 提供 manifest、页面、action、data 与备份。
 
-- 插件 ID / APK 包名：`com.lifehub.plugin.moonbud`
-- Provider authority：`com.lifehub.plugin.moonbud.provider`
+- 插件 ID / APK 包名：`com.lifehub.plugin.lunasprout`
+- Provider authority：`com.lifehub.plugin.lunasprout.provider`
 - 版本 1.0.0（versionCode 1），数据 schema 1
 - 页面 3（home / edit / settings），action 9
 - 能力：`ui.action`、`storage.private`
@@ -17,16 +17,16 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 
 | 路径 | 作用 |
 |---|---|
-| `build.gradle.kts` | `:plugins:moonbud` 共享库 |
-| `src/main/java/com/lifehub/app/plugins/MoonbudPlugin.kt` | 模块入口、action/data handler、模型、派生计算、预测器、AI 工具 |
-| `src/main/assets/plugins/com.lifehub.plugin.moonbud/manifest.json` | manifest、页面、快捷创建、小组件、AI 工具声明 |
-| `src/main/assets/plugins/com.lifehub.plugin.moonbud/pages-v2/*.json` | 3 个声明式页面（v2 源文件） |
-| `src/main/assets/plugins/com.lifehub.plugin.moonbud/pages/*.json` | 由宿主 `tools/generate_v1_pages.py` 生成，不要手工编辑 |
-| `src/main/assets/plugins/com.lifehub.plugin.moonbud/ai_tools.json` | 两个只读 AI 工具的 schema |
-| `src/test/java/com/lifehub/app/plugins/MoonbudPluginTest.kt` | 12 项单元测试 |
-| `apk/build.gradle.kts` | `:plugins:moonbud-apk` application |
-| `apk/src/main/java/com/lifehub/plugin/moonbud/apk/MoonbudApkProvider.kt` | provider 方法分发 |
-| `apk/src/main/java/com/lifehub/plugin/moonbud/apk/MoonbudApkStorage.kt` | 插件自有 SQLite + 快照导入导出 |
+| `build.gradle.kts` | `:plugins:lunasprout` 共享库 |
+| `src/main/java/com/lifehub/app/plugins/LunaSproutPlugin.kt` | 模块入口、action/data handler、模型、派生计算、预测器、AI 工具 |
+| `src/main/assets/plugins/com.lifehub.plugin.lunasprout/manifest.json` | manifest、页面、快捷创建、小组件、AI 工具声明 |
+| `src/main/assets/plugins/com.lifehub.plugin.lunasprout/pages-v2/*.json` | 3 个声明式页面（v2 源文件） |
+| `src/main/assets/plugins/com.lifehub.plugin.lunasprout/pages/*.json` | 由宿主 `tools/generate_v1_pages.py` 生成，不要手工编辑 |
+| `src/main/assets/plugins/com.lifehub.plugin.lunasprout/ai_tools.json` | 两个只读 AI 工具的 schema |
+| `src/test/java/com/lifehub/app/plugins/LunaSproutPluginTest.kt` | 12 项单元测试 |
+| `apk/build.gradle.kts` | `:plugins:lunasprout-apk` application |
+| `apk/src/main/java/com/lifehub/plugin/lunasprout/apk/LunaSproutApkProvider.kt` | provider 方法分发 |
+| `apk/src/main/java/com/lifehub/plugin/lunasprout/apk/LunaSproutApkStorage.kt` | 插件自有 SQLite + 快照导入导出 |
 
 ## 数据
 
@@ -43,9 +43,9 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 
 ```powershell
 cd ..\lifehub
-.\gradlew.bat :plugins:moonbud:testDebugUnitTest
+.\gradlew.bat :plugins:lunasprout:testDebugUnitTest
 .\gradlew.bat :dev-harness:validatePlugins
-.\gradlew.bat :plugins:moonbud-apk:assembleDebug
+.\gradlew.bat :plugins:lunasprout-apk:assembleDebug
 ```
 
 ## 约定与陷阱

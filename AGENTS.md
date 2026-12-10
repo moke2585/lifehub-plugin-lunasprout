@@ -4,7 +4,7 @@
 
 ## 仓库定位
 
-LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲染页面，插件通过 `ContentProvider` 提供 manifest、页面、action、data 与备份。插件 ID `com.lifehub.plugin.moonbud`，Provider authority `com.lifehub.plugin.moonbud.provider`。
+LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲染页面，插件通过 `ContentProvider` 提供 manifest、页面、action、data 与备份。插件 ID `com.lifehub.plugin.lunasprout`，Provider authority `com.lifehub.plugin.lunasprout.provider`。
 
 ## 修改原则
 
@@ -20,7 +20,7 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 
 - 页面 schema：页面由 JSON 声明，v1/v2 双轨；v1 文档不得使用 v2 专属节点与字段。
 - 插件协议：manifest、`page`、`action`、`data`、`ai_tool`、`export_backup`、`import_backup`；provider 响应的 JSON 不得超过 512 KiB。
-- 数据 schema：`dataSchemaVersion` 变更时必须同时更新 manifest 与 `MoonbudApkStorage.DATA_SCHEMA_VERSION`，并说明迁移方式。
+- 数据 schema：`dataSchemaVersion` 变更时必须同时更新 manifest 与 `LunaSproutApkStorage.DATA_SCHEMA_VERSION`，并说明迁移方式。
 - 修改插件协议、页面 schema、数据 schema 或备份格式时，必须同步更新 `README.md`、`CLAUDE.md` 与本文件。
 
 ## 安全与隐私
@@ -34,7 +34,7 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 
 ```powershell
 cd ..\lifehub
-.\gradlew.bat :plugins:moonbud:testDebugUnitTest
+.\gradlew.bat :plugins:lunasprout:testDebugUnitTest
 .\gradlew.bat :dev-harness:validatePlugins
 python tools/generate_v1_pages.py --check
 ```
@@ -46,4 +46,4 @@ python tools/generate_v1_pages.py --check
 - 一个提交一件事，标题写清做了什么。
 - 格式：`[type]: 内容`，type 使用 `feat` / `fix` / `docs` / `test` / `refactor` / `release`。
 - 不要使用「update」「修改」「fix bug」这类标题。
-- 宿主、ledger、memo、travel、moonbud、index 各自独立仓库，不跨仓库混提交。
+- 宿主、ledger、memo、travel、lunasprout、index 各自独立仓库，不跨仓库混提交。

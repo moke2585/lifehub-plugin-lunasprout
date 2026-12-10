@@ -10,16 +10,16 @@
 
 ```powershell
 cd ..\lifehub
-.\gradlew.bat :plugins:moonbud:testDebugUnitTest
+.\gradlew.bat :plugins:lunasprout:testDebugUnitTest
 .\gradlew.bat :dev-harness:validatePlugins
-.\gradlew.bat :plugins:moonbud-apk:assembleDebug
+.\gradlew.bat :plugins:lunasprout-apk:assembleDebug
 ```
 
-产物在 `apk/build/outputs/apk/debug/moonbud-apk-debug.apk`。安装到真机后，用宿主 debug 版启用插件并验证。
+产物在 `apk/build/outputs/apk/debug/lunasprout-apk-debug.apk`。安装到真机后，用宿主 debug 版启用插件并验证。
 
 ## 页面
 
-只编辑 `src/main/assets/plugins/com.lifehub.plugin.moonbud/pages-v2/*.json`，然后在宿主仓库运行：
+只编辑 `src/main/assets/plugins/com.lifehub.plugin.lunasprout/pages-v2/*.json`，然后在宿主仓库运行：
 
 ```powershell
 python tools/generate_v1_pages.py
@@ -32,7 +32,7 @@ python tools/generate_v1_pages.py --check
 
 - `manifest.version` 与 `apk/build.gradle.kts` 的 `versionName` 必须一致。
 - 发布前提升 `versionCode`。
-- 修改数据结构时同步提升 `dataSchemaVersion`（manifest 与 `MoonbudApkStorage`）。
+- 修改数据结构时同步提升 `dataSchemaVersion`（manifest 与 `LunaSproutApkStorage`）。
 
 ## 发布
 
