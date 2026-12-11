@@ -33,10 +33,8 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 ## 验证
 
 ```powershell
-cd ..\lifehub
-.\gradlew.bat :plugins:lunasprout:testDebugUnitTest
-.\gradlew.bat :dev-harness:validatePlugins
-python tools/generate_v1_pages.py --check
+.\gradlew.bat testDebugUnitTest      # 单元测试 + 包自检（dev-harness 校验 manifest 与页面 schema）
+.\gradlew.bat :plugins:lunasprout-apk:assembleDebug
 ```
 
 涉及数据写入、备份导入导出、provider 调用方校验的改动，需要在真机上验证对应路径。
