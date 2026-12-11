@@ -27,14 +27,21 @@ import com.lifehub.pluginapi.PluginDataResult
 import com.lifehub.pluginapi.PluginMetric
 import com.lifehub.pluginapi.PluginPageDataContext
 import com.lifehub.pluginapi.PluginPageDataHandler
+import com.lifehub.pluginapi.PluginHostProtocol
+import com.lifehub.pluginapi.PluginSchedule
+import com.lifehub.pluginapi.PluginScheduledNotification
+import com.lifehub.pluginapi.PluginScheduledTaskResult
 import com.lifehub.pluginapi.PluginStorage
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
+import kotlin.random.Random
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -72,6 +79,26 @@ internal data class CycleRecord(
     val note: String = "",
     val createdAt: String = "",
     val updatedAt: String = "",
+)
+
+/** 提醒设置；保存在独立集合，单条记录 id 固定为 default。 */
+@Serializable
+internal data class ReminderSettings(
+    val enabled: Boolean = false,
+    val hour: Int = 9,
+    val minute: Int = 0,
+    val mode: String = REMINDER_MODE_CYCLE,
+)
+
+/** 当前所处阶段：经期、经前、排卵期（估算）与日常。 */
+internal enum class CyclePhase { PERIOD, PRE_PERIOD, OVULATION, GENERAL }
+
+internal data class CyclePhaseInfo(
+    val phase: CyclePhase,
+    /** 经期第几天；非经期为 null。 */
+    val periodDay: Int? = null,
+    /** 距预计开始天数；负数表示预计已推迟，没有预测时为 null。 */
+    val daysUntilNext: Int? = null,
 )
 
 /** 派生计算：全部实时计算，不落库，避免历史数据漂移。 */
@@ -114,6 +141,100 @@ internal object CycleCalculator {
     fun overlaps(record: CycleRecord, start: LocalDate, end: LocalDate, today: LocalDate): Boolean {
         val range = effectiveRange(record, today) ?: return false
         return !start.isAfter(range.second) && !end.isBefore(range.first)
+    }
+
+    /**
+     * 当前所处阶段：进行中的经期 > 预计开始前 [PRE_PERIOD_DAYS] 天内 > 排卵期 > 日常。
+     *
+     * 排卵日按「预计下次开始日 - [OVULATION_OFFSET_DAYS] 天」估算，前后各留
+     * [OVULATION_WINDOW_DAYS] 天窗口；只是粗略估算，不用于避孕或备孕判断。
+     */
+    fun currentPhase(
+        records: List<CycleRecord>,
+        profile: CycleProfile,
+        today: LocalDate,
+    ): CyclePhaseInfo {
+        val sorted = sortByStart(records)
+        ongoing(sorted)?.let { record ->
+            return CyclePhaseInfo(CyclePhase.PERIOD, periodDay = periodDays(record, today))
+        }
+        val next = BaselineCyclePredictor.predict(sorted, profile, cycles = 1).firstOrNull()
+            ?: return CyclePhaseInfo(CyclePhase.GENERAL)
+        val daysUntil = ChronoUnit.DAYS.between(today, next.startDate).toInt()
+        if (daysUntil in 0..PRE_PERIOD_DAYS) {
+            return CyclePhaseInfo(CyclePhase.PRE_PERIOD, daysUntilNext = daysUntil)
+        }
+        val ovulation = next.startDate.minusDays(OVULATION_OFFSET_DAYS.toLong())
+        if (!today.isBefore(ovulation.minusDays(OVULATION_WINDOW_DAYS.toLong())) &&
+            !today.isAfter(ovulation.plusDays(OVULATION_WINDOW_DAYS.toLong()))
+        ) {
+            return CyclePhaseInfo(CyclePhase.OVULATION, daysUntilNext = daysUntil)
+        }
+        return CyclePhaseInfo(CyclePhase.GENERAL, daysUntilNext = daysUntil)
+    }
+}
+
+/**
+ * 温馨提示素材库：按阶段分组，每条都很短，展示时统一追加「请遵医嘱」。
+ *
+ * 内容整理自公开的健康教育资料（医院与卫健委科普、经期与经前期综合征管理建议），
+ * 只做一般生活提醒，不构成诊断或治疗意见。
+ */
+internal object CycleTips {
+    const val DISCLAIMER = "（请遵医嘱）"
+
+    private val period = listOf(
+        "注意腰腹保暖，可用热水袋热敷下腹",
+        "少吃生冷辛辣，多喝温开水",
+        "避免剧烈运动，可做温和拉伸",
+        "保证睡眠，别熬夜",
+        "卫生巾 3–4 小时更换一次",
+        "每天用温水清洗外阴，不盆浴",
+        "保持心情舒畅，紧张会加重不适",
+        "痛经明显别硬扛，及时就医",
+    )
+
+    private val prePeriod = listOf(
+        "饮食少盐少糖，减轻水肿腹胀",
+        "少喝咖啡和酒，减少咖啡因",
+        "少量多餐，保持血糖平稳",
+        "多吃全麦、燕麦等复合碳水",
+        "每天睡够 7–8 小时，别熬夜",
+        "适度有氧运动，缓解经前不适",
+        "情绪敏感时试试深呼吸",
+        "提前备好卫生用品",
+    )
+
+    private val ovulation = listOf(
+        "晨起测基础体温，记录变化",
+        "分泌物变透明拉丝，注意清洁",
+        "轻微单侧下腹隐痛，多休息",
+        "情绪波动时试试深呼吸放松",
+        "保持外阴清洁干燥",
+        "规律作息，别熬夜",
+    )
+
+    private val general = listOf(
+        "规律作息，保持充足睡眠",
+        "均衡饮食，多吃蔬果",
+        "每周适度运动 3–5 次",
+        "坚持记录经期，留意周期变化",
+        "保持情绪稳定，减少压力",
+        "周期或经量明显异常时及时就医",
+    )
+
+    fun library(phase: CyclePhase): List<String> = when (phase) {
+        CyclePhase.PERIOD -> period
+        CyclePhase.PRE_PERIOD -> prePeriod
+        CyclePhase.OVULATION -> ovulation
+        CyclePhase.GENERAL -> general
+    }
+
+    /** 每次展示随机取 1~2 条，同一次里不重复。 */
+    fun pick(phase: CyclePhase, random: Random): List<String> {
+        val pool = library(phase)
+        val count = random.nextInt(1, MAX_TIPS_PER_VIEW + 1).coerceAtMost(pool.size)
+        return pool.shuffled(random).take(count)
     }
 }
 
@@ -171,13 +292,16 @@ object LunaSproutPlugin : PluginModule {
     const val SOURCE_STATUS: String = "lunasprout_status"
     const val SOURCE_CALENDAR: String = "lunasprout_calendar"
     const val SOURCE_HISTORY: String = "lunasprout_history"
+    const val SOURCE_TIPS: String = "lunasprout_tips"
 
     const val AI_TOOL_STATUS: String = "get_cycle_status"
     const val AI_TOOL_RECENT_PERIODS: String = "list_recent_periods"
 
     private const val COLLECTION_PROFILE = "cycle_profile"
     private const val COLLECTION_RECORDS = "cycle_records"
+    private const val COLLECTION_REMINDER = "cycle_reminder"
     private const val PROFILE_ID = "default"
+    private const val REMINDER_ID = "default"
 
     private const val PAGE_HOME = "home"
     private const val PAGE_EDIT = "edit"
@@ -192,6 +316,16 @@ object LunaSproutPlugin : PluginModule {
     const val ACTION_SHIFT_MONTH: String = "$PLUGIN_ID.shift_month"
     const val ACTION_SELECT_DAY: String = "$PLUGIN_ID.select_day"
     const val ACTION_OPEN_SETTINGS: String = "$PLUGIN_ID.open_settings"
+    const val ACTION_SET_REMINDER_ENABLED: String = "$PLUGIN_ID.set_reminder_enabled"
+    const val ACTION_SET_REMINDER_TIME: String = "$PLUGIN_ID.set_reminder_time"
+    const val ACTION_SET_REMINDER_MODE: String = "$PLUGIN_ID.set_reminder_mode"
+
+    /** 提醒设置相关动作；宿主 provider 在这些动作成功后通知宿主重新排程。 */
+    val SCHEDULE_SYNC_ACTION_IDS: Set<String> = setOf(
+        ACTION_SET_REMINDER_ENABLED,
+        ACTION_SET_REMINDER_TIME,
+        ACTION_SET_REMINDER_MODE,
+    )
 
     private const val AI_LIMIT_DEFAULT = 6
     private const val AI_LIMIT_MAX = 12
@@ -220,6 +354,9 @@ object LunaSproutPlugin : PluginModule {
         ACTION_SHIFT_MONTH to PluginActionHandler { context -> shiftMonth(context) },
         ACTION_SELECT_DAY to PluginActionHandler { context -> selectDay(context) },
         ACTION_OPEN_SETTINGS to PluginActionHandler { context -> openSettings(context) },
+        ACTION_SET_REMINDER_ENABLED to PluginActionHandler { context -> setReminderEnabled(context) },
+        ACTION_SET_REMINDER_TIME to PluginActionHandler { context -> setReminderTime(context) },
+        ACTION_SET_REMINDER_MODE to PluginActionHandler { context -> setReminderMode(context) },
     )
 
     override val dataHandlers: Map<String, PluginPageDataHandler> = mapOf(
@@ -231,6 +368,9 @@ object LunaSproutPlugin : PluginModule {
         },
         dataSourceKey(PLUGIN_ID, SOURCE_HISTORY) to PluginPageDataHandler { context ->
             loadHistory(context)
+        },
+        dataSourceKey(PLUGIN_ID, SOURCE_TIPS) to PluginPageDataHandler { context ->
+            loadTips(context)
         },
     )
 
@@ -525,11 +665,12 @@ object LunaSproutPlugin : PluginModule {
         )
     }
 
-    /** 打开设置页：把当前设置作为页面初值，滑块与输入框直接显示现状。 */
+    /** 打开设置页：把当前设置作为页面初值，滑块、输入框与提醒控件直接显示现状。 */
     private fun openSettings(context: PluginActionContext): PluginActionResult {
         val storage = context.storage
             ?: return PluginActionResult.Failure("插件未获得私有存储授权")
         val profile = readProfile(storage)
+        val reminder = loadReminder(storage)
         return PluginActionResult.Navigate(
             PAGE_SETTINGS,
             buildMap {
@@ -537,8 +678,130 @@ object LunaSproutPlugin : PluginModule {
                 put("defaultPeriodDays", profile.defaultPeriodDays.toString())
                 profile.birthYear?.let { put("birthYear", it.toString()) }
                 profile.weightKg?.let { put("weightKg", it.toString()) }
+                put("remindEnabled", reminder.enabled.toString())
+                put("remindTime", formatTime(reminder.hour, reminder.minute))
+                put("remindMode", reminder.mode)
             },
         )
+    }
+
+    // ------------------------------------------------------------------
+    // 每日提醒
+    // ------------------------------------------------------------------
+
+    private fun setReminderEnabled(context: PluginActionContext): PluginActionResult {
+        val enabled = context.request.params["remindEnabled"]?.toBooleanStrictOrNull()
+            ?: return PluginActionResult.Failure("提醒开关参数不合法")
+        return updateReminder(
+            context,
+            transform = { it.copy(enabled = enabled) },
+            message = { if (enabled) "已开启每日提醒" else "已关闭每日提醒" },
+        )
+    }
+
+    private fun setReminderTime(context: PluginActionContext): PluginActionResult {
+        val raw = context.request.params["remindTime"]?.trim().orEmpty()
+        val parts = raw.split(':')
+        val hour = parts.getOrNull(0)?.toIntOrNull()
+        val minute = parts.getOrNull(1)?.toIntOrNull()
+        if (parts.size != 2 || hour == null || minute == null || hour !in 0..23 || minute !in 0..59) {
+            return PluginActionResult.Failure("提醒时间格式不正确")
+        }
+        return updateReminder(
+            context,
+            transform = { it.copy(hour = hour, minute = minute) },
+            message = { "提醒时间已设为 ${formatTime(hour, minute)}" },
+        )
+    }
+
+    private fun setReminderMode(context: PluginActionContext): PluginActionResult {
+        val mode = context.request.params["remindMode"]?.takeIf { it in REMINDER_MODES }
+            ?: return PluginActionResult.Failure("提醒内容不合法")
+        return updateReminder(
+            context,
+            transform = { it.copy(mode = mode) },
+            message = { "提醒内容已更新为「${reminderModeLabel(mode)}」" },
+        )
+    }
+
+    private fun updateReminder(
+        context: PluginActionContext,
+        transform: (ReminderSettings) -> ReminderSettings,
+        message: (ReminderSettings) -> String,
+    ): PluginActionResult {
+        val storage = context.storage
+            ?: return PluginActionResult.Failure("插件未获得私有存储授权")
+        val updated = transform(loadReminder(storage))
+        return runCatching {
+            saveReminder(storage, updated)
+            PluginActionResult.Refresh(message(updated))
+        }.getOrElse { error ->
+            PluginActionResult.Failure("保存提醒设置失败：${error.message ?: "未知错误"}")
+        }
+    }
+
+    /** 下次触发时间；已过今天的时间点则顺延到明天。 */
+    internal fun nextReminderRunAt(settings: ReminderSettings, now: LocalDateTime): Long? {
+        if (!settings.enabled) return null
+        var target = now.toLocalDate().atTime(settings.hour, settings.minute)
+        if (!target.isAfter(now)) target = target.plusDays(1)
+        return target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+
+    /** 按阶段生成提醒；「经前与经期」模式下日常与排卵期不打扰。 */
+    internal fun buildReminderNotification(
+        settings: ReminderSettings,
+        info: CyclePhaseInfo,
+        tips: List<String>,
+    ): PluginScheduledNotification? {
+        if (!settings.enabled || tips.isEmpty()) return null
+        if (settings.mode == REMINDER_MODE_CYCLE &&
+            info.phase != CyclePhase.PERIOD &&
+            info.phase != CyclePhase.PRE_PERIOD
+        ) {
+            return null
+        }
+        val title = when (info.phase) {
+            CyclePhase.PERIOD -> "经期提醒 · 第 ${info.periodDay ?: 1} 天"
+            CyclePhase.PRE_PERIOD -> when (info.daysUntilNext) {
+                0 -> "预计今天经期开始"
+                else -> "预计 ${info.daysUntilNext} 天后经期开始"
+            }
+
+            CyclePhase.OVULATION -> "排卵期提示（估算）"
+            CyclePhase.GENERAL -> "每日提示"
+        }
+        val body = tips.joinToString("\n") { it + CycleTips.DISCLAIMER }
+        return PluginScheduledNotification(
+            title = title.take(PluginHostProtocol.MAX_TITLE_LENGTH),
+            body = body.take(PluginHostProtocol.MAX_BODY_LENGTH),
+        )
+    }
+
+    /** 宿主查询定时任务：返回是否启用与下次触发时间。 */
+    fun querySchedule(storage: PluginStorage?): PluginSchedule {
+        val settings = storage?.let { loadReminder(it) } ?: ReminderSettings()
+        val next = nextReminderRunAt(settings, LocalDateTime.now())
+        return PluginSchedule(enabled = next != null, nextRunAt = next ?: 0L)
+    }
+
+    /** 宿主到点回调：生成提醒内容并给出下次触发时间。 */
+    fun runScheduledTask(storage: PluginStorage?, firedAt: Long): PluginScheduledTaskResult {
+        val settings = storage?.let { loadReminder(it) } ?: ReminderSettings()
+        if (!settings.enabled) return PluginScheduledTaskResult(nextRunAt = 0L)
+        val now = Instant.ofEpochMilli(firedAt)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDateTime()
+        val notification = storage?.let { pluginStorage ->
+            val info = CycleCalculator.currentPhase(
+                readRecords(pluginStorage),
+                readProfile(pluginStorage),
+                now.toLocalDate(),
+            )
+            buildReminderNotification(settings, info, CycleTips.pick(info.phase, Random.Default))
+        }
+        val next = nextReminderRunAt(settings, now)
+        return PluginScheduledTaskResult(notification = notification, nextRunAt = next ?: 0L)
     }
 
     // ------------------------------------------------------------------
@@ -657,6 +920,27 @@ object LunaSproutPlugin : PluginModule {
             items = items,
             emptyTitle = "还没有经期记录",
             emptyMessage = "点「经期来了」开始记录，或补录一次历史经期。",
+        )
+    }
+
+    /** 温馨提示：按当前阶段从素材库随机取 1~2 条，每次打开页面都可能不同。 */
+    private fun loadTips(context: PluginPageDataContext): PluginDataResult {
+        val storage = context.storage ?: return storageDenied()
+        val info = CycleCalculator.currentPhase(
+            readRecords(storage),
+            readProfile(storage),
+            LocalDate.now(),
+        )
+        val tips = CycleTips.pick(info.phase, Random.Default)
+        return PluginDataResult(
+            items = tips.mapIndexed { index, tip ->
+                PluginDataItem(
+                    id = "tip-${info.phase.name.lowercase(Locale.ROOT)}-$index",
+                    title = tip + CycleTips.DISCLAIMER,
+                    subtitle = phaseLabel(info),
+                    leadingText = phaseEmoji(info.phase),
+                )
+            },
         )
     }
 
@@ -868,6 +1152,47 @@ object LunaSproutPlugin : PluginModule {
             .getOrDefault(CycleProfile())
     }
 
+    internal fun loadReminder(storage: PluginStorage): ReminderSettings {
+        val record = storage.get(COLLECTION_REMINDER, REMINDER_ID) ?: return ReminderSettings()
+        return runCatching { json.decodeFromString<ReminderSettings>(record.payload) }
+            .getOrDefault(ReminderSettings())
+    }
+
+    private fun saveReminder(storage: PluginStorage, settings: ReminderSettings) {
+        val payload = json.encodeToString(settings)
+        if (storage.get(COLLECTION_REMINDER, REMINDER_ID) == null) {
+            storage.insert(COLLECTION_REMINDER, payload, REMINDER_ID)
+        } else {
+            storage.update(COLLECTION_REMINDER, REMINDER_ID, payload)
+        }
+    }
+
+    private fun reminderModeLabel(mode: String): String = when (mode) {
+        REMINDER_MODE_DAILY -> "每天"
+        else -> "经前与经期"
+    }
+
+    private fun phaseLabel(info: CyclePhaseInfo): String = when (info.phase) {
+        CyclePhase.PERIOD -> "经期第 ${info.periodDay ?: 1} 天"
+        CyclePhase.PRE_PERIOD -> when (info.daysUntilNext) {
+            0 -> "预计今天开始"
+            else -> "距预计还有 ${info.daysUntilNext} 天"
+        }
+
+        CyclePhase.OVULATION -> "排卵期（估算）"
+        CyclePhase.GENERAL -> "日常"
+    }
+
+    private fun phaseEmoji(phase: CyclePhase): String = when (phase) {
+        CyclePhase.PERIOD -> "🌺"
+        CyclePhase.PRE_PERIOD -> "🌙"
+        CyclePhase.OVULATION -> "🌼"
+        CyclePhase.GENERAL -> "🌿"
+    }
+
+    private fun formatTime(hour: Int, minute: Int): String =
+        String.format(Locale.CHINA, "%02d:%02d", hour, minute)
+
     private fun readRecords(storage: PluginStorage): List<CycleRecord> =
         storage.readAllRecords(COLLECTION_RECORDS)
             .mapNotNull { record ->
@@ -914,6 +1239,21 @@ internal const val MAX_WEIGHT_KG = 300.0
 internal const val PREDICTION_BASELINE = "baseline"
 internal const val MAX_PREDICTION_CYCLES = 6
 internal const val CALENDAR_PREDICTION_CYCLES = 3
+
+/** 提醒内容模式：只在经期与预计开始前 [PRE_PERIOD_DAYS] 天内提醒，或每天提醒。 */
+internal const val REMINDER_MODE_CYCLE = "cycle"
+internal const val REMINDER_MODE_DAILY = "daily"
+internal val REMINDER_MODES: Set<String> = setOf(REMINDER_MODE_CYCLE, REMINDER_MODE_DAILY)
+
+/** 经前提醒窗口：预计开始日前的天数（含当天）。 */
+internal const val PRE_PERIOD_DAYS = 7
+
+/** 排卵日估算：预计下次开始日往前推的天数，以及前后各留的窗口。 */
+internal const val OVULATION_OFFSET_DAYS = 14
+internal const val OVULATION_WINDOW_DAYS = 2
+
+/** 每次展示的提示条数上限。 */
+internal const val MAX_TIPS_PER_VIEW = 2
 
 internal fun parseDate(value: String): LocalDate? = value
     .takeIf { it.isNotBlank() }

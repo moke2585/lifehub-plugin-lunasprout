@@ -24,6 +24,18 @@
         {
           "type": "actionButton",
           "sourceId": "lunasprout_status"
+        },
+        {
+          "type": "section",
+          "title": "温馨提示",
+          "children": [
+            {
+              "type": "recordList",
+              "sourceId": "lunasprout_tips",
+              "emptyTitle": "暂无提示",
+              "emptyMessage": "记录经期后会按所处阶段给出提示。"
+            }
+          ]
         }
       ],
       "secondary": [

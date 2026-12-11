@@ -34,6 +34,63 @@
         "type": "host",
         "actionId": "com.lifehub.plugin.lunasprout.save_profile"
       }
+    },
+    {
+      "type": "section",
+      "title": "每日提醒",
+      "children": [
+        {
+          "type": "chips",
+          "id": "remindEnabled",
+          "label": "开启每日提醒",
+          "options": [
+            {
+              "label": "开启",
+              "value": "true"
+            },
+            {
+              "label": "关闭",
+              "value": "false"
+            }
+          ],
+          "action": {
+            "type": "host",
+            "actionId": "com.lifehub.plugin.lunasprout.set_reminder_enabled"
+          }
+        },
+        {
+          "type": "timePicker",
+          "id": "remindTime",
+          "label": "提醒时间",
+          "action": {
+            "type": "host",
+            "actionId": "com.lifehub.plugin.lunasprout.set_reminder_time"
+          }
+        },
+        {
+          "type": "chips",
+          "id": "remindMode",
+          "label": "提醒内容",
+          "options": [
+            {
+              "label": "经前与经期",
+              "value": "cycle"
+            },
+            {
+              "label": "每天",
+              "value": "daily"
+            }
+          ],
+          "action": {
+            "type": "host",
+            "actionId": "com.lifehub.plugin.lunasprout.set_reminder_mode"
+          }
+        },
+        {
+          "type": "text",
+          "text": "修改即时生效；到点由宿主唤醒本插件生成提醒，「经前与经期」只在经期与预计开始前 7 天内提醒。"
+        }
+      ]
     }
   ]
 }

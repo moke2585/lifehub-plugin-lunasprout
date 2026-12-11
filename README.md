@@ -4,9 +4,9 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 
 - 插件 ID / APK 包名：`com.lifehub.plugin.lunasprout`
 - Provider authority：`com.lifehub.plugin.lunasprout.provider`
-- 版本 1.0.0（versionCode 1），数据 schema 1
-- 页面 3，action 9
-- 能力：`ui.action`、`storage.private`
+- 版本 1.1.0（versionCode 2），数据 schema 1
+- 页面 3，action 12
+- 能力：`ui.action`、`storage.private`、`notification.schedule`
 - APK 协议 v1（内联，不使用分片）
 
 ## 功能
@@ -15,10 +15,12 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 - **28 天基准预测**：按最近一次经期开始日 + 默认周期推算下次预计开始与结束日，状态卡显示倒计时、经期第几天或推迟天数。
 - **历史补录与纠错**：补录、编辑、删除记录，日期重叠与非法区间会被拦截，修改后相邻周期实时重算。
 - **月历 + 列表**：月历用实心色带标记已记录经期、虚线色带标记预计经期；列表展示起止日期、持续天数、周期天数与预测偏差。
+- **温馨提示**：首页按当前阶段（经期 / 经前 7 天内 / 排卵期估算 / 日常）从素材库随机展示 1–2 条短提示，每次打开页面都可能不同；每条都带「请遵医嘱」，只做一般生活提醒，不构成诊断或治疗意见。
+- **每日提醒**：设置页可开关提醒、选择时间（M3 表盘）与提醒内容（经前与经期 / 每天），修改即时生效；到点由宿主唤醒本插件生成提醒并由宿主发送通知，插件进程不常驻。
 - **设置**：默认周期天数（15–60）、默认经期天数（1–15）、可选的出生年份与体重。
 - **首页小组件**：状态摘要，标记为敏感数据，宿主提供隐藏开关。
 - **只读 AI 工具**：`get_cycle_status` 与 `list_recent_periods`，只返回日期与天数，不返回备注正文。
-- **备份**：两个集合纳入宿主统一快照备份。
+- **备份**：三个集合纳入宿主统一快照备份。
 
 ## 数据
 
@@ -26,6 +28,7 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 |---|---|
 | `cycle_profile` | 个人设置，单条记录，id 固定为 `default` |
 | `cycle_records` | 经期记录流水，每次经期一条 |
+| `cycle_reminder` | 提醒设置，单条记录，id 固定为 `default` |
 
 `cycle_records` 的字段：`id`、`startDate`、`endDate`（进行中为 null）、`predictedStartDate`、`predictionSource`（baseline / adaptive / nn）、`predictionCycleDays`、`note`、`createdAt`、`updatedAt`。日期一律 `yyyy-MM-dd` 字符串，避免时区漂移。
 

@@ -1,11 +1,11 @@
 {
   "pluginId": "com.lifehub.plugin.lunasprout",
   "name": "月芽",
-  "version": "1.0.0",
-  "description": "轻量、隐私优先的经期记录与周期预测：一键打卡、月历回溯、28 天基准预测，数据只保存在本机。",
+  "version": "1.1.0",
+  "description": "轻量、隐私优先的经期记录与周期预测：一键打卡、月历回溯、28 天基准预测、分阶段温馨提示与每日定时提醒，数据只保存在本机。",
   "publisher": "LifeHub",
   "icon": "lunasprout",
-  "minHostVersion": 1,
+  "minHostVersion": 12,
   "pluginSdkVersion": 1,
   "capabilities": [
     {
@@ -15,6 +15,10 @@
     {
       "id": "storage.private",
       "reason": "保存经期记录与个人设置"
+    },
+    {
+      "id": "notification.schedule",
+      "reason": "按你设置的时间每日提醒经期与经前状态，由宿主唤醒本插件生成提醒内容"
     }
   ],
   "entryPage": "home",

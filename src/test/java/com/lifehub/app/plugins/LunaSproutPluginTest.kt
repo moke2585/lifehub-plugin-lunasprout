@@ -10,7 +10,11 @@ import com.lifehub.pluginapi.PluginCalendarMarkStyle
 import com.lifehub.pluginapi.PluginDataResult
 import com.lifehub.pluginapi.PluginPageDataContext
 import com.lifehub.pluginapi.PluginPageDataRequest
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.random.Random
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -19,6 +23,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -258,8 +263,232 @@ class LunaSproutPluginTest {
     }
 
     // ------------------------------------------------------------------
+    // 每日提醒与温馨提示
+    // ------------------------------------------------------------------
+
+    @Test
+    fun reminderActionsSaveAndExposeSchedule() {
+        assertTrue(
+            action(LunaSproutPlugin.ACTION_SET_REMINDER_ENABLED, mapOf("remindEnabled" to "true"))
+                is PluginActionResult.Refresh,
+        )
+        assertTrue(
+            action(LunaSproutPlugin.ACTION_SET_REMINDER_TIME, mapOf("remindTime" to "08:30"))
+                is PluginActionResult.Refresh,
+        )
+        assertTrue(
+            action(LunaSproutPlugin.ACTION_SET_REMINDER_MODE, mapOf("remindMode" to REMINDER_MODE_DAILY))
+                is PluginActionResult.Refresh,
+        )
+
+        val settings = LunaSproutPlugin.loadReminder(storage)
+        assertTrue(settings.enabled)
+        assertEquals(8, settings.hour)
+        assertEquals(30, settings.minute)
+        assertEquals(REMINDER_MODE_DAILY, settings.mode)
+
+        val schedule = LunaSproutPlugin.querySchedule(storage)
+        assertTrue(schedule.enabled)
+        assertTrue(schedule.nextRunAt > System.currentTimeMillis())
+    }
+
+    @Test
+    fun openSettingsCarriesReminderValuesAsPageParams() {
+        action(LunaSproutPlugin.ACTION_SET_REMINDER_ENABLED, mapOf("remindEnabled" to "true"))
+        action(LunaSproutPlugin.ACTION_SET_REMINDER_TIME, mapOf("remindTime" to "08:30"))
+
+        val result = action(LunaSproutPlugin.ACTION_OPEN_SETTINGS)
+
+        assertTrue(result is PluginActionResult.Navigate)
+        val params = (result as PluginActionResult.Navigate).params
+        assertEquals("true", params["remindEnabled"])
+        assertEquals("08:30", params["remindTime"])
+        assertEquals(REMINDER_MODE_CYCLE, params["remindMode"])
+    }
+
+    @Test
+    fun rejectsInvalidReminderValues() {
+        assertTrue(
+            action(LunaSproutPlugin.ACTION_SET_REMINDER_TIME, mapOf("remindTime" to "24:00"))
+                is PluginActionResult.Failure,
+        )
+        assertTrue(
+            action(LunaSproutPlugin.ACTION_SET_REMINDER_TIME, mapOf("remindTime" to "9"))
+                is PluginActionResult.Failure,
+        )
+        assertTrue(
+            action(LunaSproutPlugin.ACTION_SET_REMINDER_MODE, mapOf("remindMode" to "unknown"))
+                is PluginActionResult.Failure,
+        )
+        assertTrue(
+            action(LunaSproutPlugin.ACTION_SET_REMINDER_ENABLED, mapOf("remindEnabled" to "yes"))
+                is PluginActionResult.Failure,
+        )
+    }
+
+    @Test
+    fun nextRunRollsToTomorrowWhenTimePassed() {
+        val now = LocalDateTime.of(2026, 12, 11, 10, 0)
+        val zone = ZoneId.systemDefault()
+
+        val passed = LunaSproutPlugin.nextReminderRunAt(
+            ReminderSettings(enabled = true, hour = 9, minute = 0),
+            now,
+        )!!
+        assertEquals(
+            LocalDateTime.of(2026, 12, 12, 9, 0),
+            Instant.ofEpochMilli(passed).atZone(zone).toLocalDateTime(),
+        )
+
+        val upcoming = LunaSproutPlugin.nextReminderRunAt(
+            ReminderSettings(enabled = true, hour = 11, minute = 30),
+            now,
+        )!!
+        assertEquals(
+            LocalDateTime.of(2026, 12, 11, 11, 30),
+            Instant.ofEpochMilli(upcoming).atZone(zone).toLocalDateTime(),
+        )
+
+        assertNull(LunaSproutPlugin.nextReminderRunAt(ReminderSettings(enabled = false), now))
+    }
+
+    @Test
+    fun scheduledTaskSkipsWhenReminderDisabled() {
+        val result = LunaSproutPlugin.runScheduledTask(storage, System.currentTimeMillis())
+
+        assertNull(result.notification)
+        assertEquals(0L, result.nextRunAt)
+    }
+
+    @Test
+    fun phaseDetectionCoversAllPhases() {
+        val profile = CycleProfile()
+
+        // 进行中的经期优先。
+        assertEquals(
+            CyclePhase.PERIOD,
+            CycleCalculator.currentPhase(listOf(record("a", today.minusDays(1))), profile, today).phase,
+        )
+        // 开始日 25 天前：预计 3 天后开始，落在经前窗口。
+        assertEquals(
+            CyclePhase.PRE_PERIOD,
+            CycleCalculator.currentPhase(
+                listOf(record("a", today.minusDays(25), today.minusDays(21))),
+                profile,
+                today,
+            ).phase,
+        )
+        // 开始日 12 天前：预计 16 天后开始，排卵日估算在 2 天后。
+        assertEquals(
+            CyclePhase.OVULATION,
+            CycleCalculator.currentPhase(
+                listOf(record("a", today.minusDays(12), today.minusDays(8))),
+                profile,
+                today,
+            ).phase,
+        )
+        // 开始日 5 天前：离经前窗口和排卵窗口都远。
+        assertEquals(
+            CyclePhase.GENERAL,
+            CycleCalculator.currentPhase(
+                listOf(record("a", today.minusDays(5), today.minusDays(1))),
+                profile,
+                today,
+            ).phase,
+        )
+        assertEquals(
+            CyclePhase.GENERAL,
+            CycleCalculator.currentPhase(emptyList(), profile, today).phase,
+        )
+    }
+
+    @Test
+    fun periodReminderCarriesTipsAndDisclaimer() {
+        val info = CyclePhaseInfo(CyclePhase.PERIOD, periodDay = 2)
+        val tips = CycleTips.pick(info.phase, Random(1))
+
+        val notification = LunaSproutPlugin.buildReminderNotification(
+            ReminderSettings(enabled = true),
+            info,
+            tips,
+        )!!
+
+        assertTrue(notification.title.contains("经期提醒"))
+        assertTrue(notification.title.contains("第 2 天"))
+        tips.forEach { tip ->
+            assertTrue(notification.body.contains(tip))
+            assertTrue(notification.body.contains(CycleTips.DISCLAIMER))
+        }
+    }
+
+    @Test
+    fun cycleModeSkipsGeneralPhaseWhileDailyModeNotifies() {
+        val info = CyclePhaseInfo(CyclePhase.GENERAL, daysUntilNext = 20)
+        val tips = CycleTips.pick(info.phase, Random(1))
+
+        assertNull(
+            LunaSproutPlugin.buildReminderNotification(ReminderSettings(enabled = true), info, tips),
+        )
+        assertNotNull(
+            LunaSproutPlugin.buildReminderNotification(
+                ReminderSettings(enabled = true, mode = REMINDER_MODE_DAILY),
+                info,
+                tips,
+            ),
+        )
+    }
+
+    @Test
+    fun prePeriodReminderAnnouncesDaysUntilStart() {
+        val notification = LunaSproutPlugin.buildReminderNotification(
+            ReminderSettings(enabled = true),
+            CyclePhaseInfo(CyclePhase.PRE_PERIOD, daysUntilNext = 3),
+            listOf("提前备好卫生用品"),
+        )!!
+
+        assertEquals("预计 3 天后经期开始", notification.title)
+        assertTrue(notification.body.contains("提前备好卫生用品"))
+    }
+
+    @Test
+    fun tipsComeFromPhaseLibraryWithDisclaimer() {
+        val tips = CycleTips.pick(CyclePhase.PRE_PERIOD, Random(7))
+
+        assertTrue(tips.size in 1..MAX_TIPS_PER_VIEW)
+        assertEquals(tips.size, tips.distinct().size)
+        tips.forEach { tip ->
+            assertTrue(CycleTips.library(CyclePhase.PRE_PERIOD).contains(tip))
+            assertTrue((tip + CycleTips.DISCLAIMER).contains("遵医嘱"))
+        }
+    }
+
+    @Test
+    fun tipsDataSourceReturnsOneOrTwoItemsWithDisclaimer() {
+        action(LunaSproutPlugin.ACTION_START_PERIOD)
+
+        val result = data(LunaSproutPlugin.SOURCE_TIPS)
+
+        assertTrue(result.items.size in 1..MAX_TIPS_PER_VIEW)
+        result.items.forEach { item ->
+            assertTrue(item.title.endsWith(CycleTips.DISCLAIMER))
+            assertTrue(item.subtitle.contains("经期"))
+        }
+    }
+
+    @Test
+    fun repeatedOpensCanShowDifferentTips() {
+        // 同一阶段换随机种子取样：不保证每次都不同，但不会永远只有一种组合。
+        val samples = (1..20).map { CycleTips.pick(CyclePhase.PERIOD, Random(it)).sorted() }
+
+        assertTrue(samples.distinct().size > 1)
+    }
+
+    // ------------------------------------------------------------------
     // 辅助
     // ------------------------------------------------------------------
+
+    private fun record(id: String, start: LocalDate, end: LocalDate? = null): CycleRecord =
+        CycleRecord(id = id, startDate = start.toString(), endDate = end?.toString())
 
     private fun insert(start: LocalDate, end: LocalDate?, note: String = ""): String {
         val id = "cr_test_${storage.count("cycle_records") + 1}"
