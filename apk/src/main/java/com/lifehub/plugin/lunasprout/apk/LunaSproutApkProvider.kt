@@ -45,6 +45,7 @@ class LunaSproutApkProvider : ContentProvider() {
     }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+        val callerPackage = callerEnvironment?.callingPackage ?: callingPackage
         if (!isTrustedCaller()) {
             return errorBundle("未授权的调用方")
         }
@@ -87,7 +88,7 @@ class LunaSproutApkProvider : ContentProvider() {
                     if (request.actionId in LunaSproutPlugin.SCHEDULE_SYNC_ACTION_IDS &&
                         result is PluginActionResult.Refresh
                     ) {
-                        HostScheduleClient.requestSync(requireNotNull(context))
+                        HostScheduleClient.requestSync(requireNotNull(context), callerPackage)
                     }
                     jsonBundle(json.encodeToString(result))
                 }
