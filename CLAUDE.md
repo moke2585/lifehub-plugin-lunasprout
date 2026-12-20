@@ -8,7 +8,7 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 
 - 插件 ID / APK 包名：`com.lifehub.plugin.lunasprout`
 - Provider authority：`com.lifehub.plugin.lunasprout.provider`
-- 版本 1.2.0（versionCode 3），数据 schema 1
+- 版本 1.2.1（versionCode 4），数据 schema 1
 - 页面 3（home / edit / settings），action 12
 - 能力：`ui.action`、`storage.private`、`notification.schedule`
 - APK 协议 v1（内联，不使用分片）
