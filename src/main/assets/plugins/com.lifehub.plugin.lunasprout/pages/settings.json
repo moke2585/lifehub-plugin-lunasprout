@@ -38,6 +38,7 @@
     {
       "type": "section",
       "title": "每日提醒",
+      "help": "修改即时生效；到点由宿主唤醒本插件生成提醒，「经前与经期」只在经期与预计开始前 7 天内提醒。",
       "children": [
         {
           "type": "chips",
@@ -85,10 +86,6 @@
             "type": "host",
             "actionId": "com.lifehub.plugin.lunasprout.set_reminder_mode"
           }
-        },
-        {
-          "type": "text",
-          "text": "修改即时生效；到点由宿主唤醒本插件生成提醒，「经前与经期」只在经期与预计开始前 7 天内提醒。"
         }
       ]
     }

@@ -10,6 +10,14 @@
         "type": "navigate",
         "pageId": "edit"
       }
+    },
+    {
+      "icon": "settings",
+      "contentDescription": "设置",
+      "action": {
+        "type": "host",
+        "actionId": "com.lifehub.plugin.lunasprout.open_settings"
+      }
     }
   ],
   "nodes": [
@@ -56,15 +64,6 @@
       "sourceId": "lunasprout_history",
       "emptyTitle": "还没有经期记录",
       "emptyMessage": "点「经期来了」开始记录，或补录一次历史经期。"
-    },
-    {
-      "type": "button",
-      "label": "设置",
-      "emphasis": "secondary",
-      "action": {
-        "type": "host",
-        "actionId": "com.lifehub.plugin.lunasprout.open_settings"
-      }
     }
   ]
 }
