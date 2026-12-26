@@ -17,12 +17,7 @@
 
 ## 页面
 
-只编辑 `src/main/assets/plugins/com.lifehub.plugin.lunasprout/pages-v2/*.json`，然后在宿主仓库运行：
-
-```powershell
-python tools/generate_v1_pages.py
-python tools/generate_v1_pages.py --check
-```
+直接编辑 `src/main/assets/plugins/com.lifehub.plugin.lunasprout/pages/*.json`（纯 v2 单轨），然后运行 `.\gradlew.bat testDebugUnitTest` 校验页面 schema 与契约。
 
 `pages/` 是生成物，不要手工编辑。
 

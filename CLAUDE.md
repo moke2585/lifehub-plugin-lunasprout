@@ -20,8 +20,7 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 | `build.gradle.kts` | `:plugins:lunasprout` 共享库 |
 | `src/main/java/com/lifehub/app/plugins/LunaSproutPlugin.kt` | 模块入口、action/data handler、模型、派生计算、预测器、AI 工具 |
 | `src/main/assets/plugins/com.lifehub.plugin.lunasprout/manifest.json` | manifest、页面、快捷创建、小组件、AI 工具声明 |
-| `src/main/assets/plugins/com.lifehub.plugin.lunasprout/pages-v2/*.json` | 3 个声明式页面（v2 源文件） |
-| `src/main/assets/plugins/com.lifehub.plugin.lunasprout/pages/*.json` | 由宿主 `tools/generate_v1_pages.py` 生成，不要手工编辑 |
+| `src/main/assets/plugins/com.lifehub.plugin.lunasprout/pages/*.json` | 3 个声明式页面（纯 v2 单轨源文件） |
 | `src/main/assets/plugins/com.lifehub.plugin.lunasprout/ai_tools.json` | 两个只读 AI 工具的 schema |
 | `src/test/java/com/lifehub/app/plugins/LunaSproutPluginTest.kt` | 26 项单元测试 |
 | `apk/build.gradle.kts` | `:plugins:lunasprout-apk` application |
@@ -65,7 +64,7 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 ## 约定与陷阱
 
 - 日期一律 `yyyy-MM-dd` 字符串；不要引入时区换算。
-- 修改页面时只改 `pages-v2/`，再运行宿主 `python tools/generate_v1_pages.py` 生成 `pages/`。
+- 修改页面时直接编辑 `pages/*.json`（`schemaVersion: 2`）。
 - 派生值不要落库；新增字段要兼容旧数据。
 - AI 工具保持只读，且不返回 `note` 正文。
 - 不要把宿主 Compose、市场或备份管理器引入插件模块。

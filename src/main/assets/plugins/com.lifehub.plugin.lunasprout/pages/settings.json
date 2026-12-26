@@ -1,19 +1,27 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "pageId": "settings",
   "title": "设置",
   "nodes": [
     {
-      "type": "input",
+      "type": "slider",
       "id": "defaultCycleDays",
       "label": "默认周期天数",
-      "placeholder": "15–60"
+      "min": 15,
+      "max": 60,
+      "step": 1,
+      "defaultValue": 28,
+      "unit": "天"
     },
     {
-      "type": "input",
+      "type": "slider",
       "id": "defaultPeriodDays",
       "label": "默认经期天数",
-      "placeholder": "1–15"
+      "min": 1,
+      "max": 15,
+      "step": 1,
+      "defaultValue": 5,
+      "unit": "天"
     },
     {
       "type": "input",
@@ -41,19 +49,9 @@
       "help": "修改即时生效；到点由宿主唤醒本插件生成提醒，「经前与经期」只在经期与预计开始前 7 天内提醒。",
       "children": [
         {
-          "type": "chips",
+          "type": "switch",
           "id": "remindEnabled",
           "label": "开启每日提醒",
-          "options": [
-            {
-              "label": "开启",
-              "value": "true"
-            },
-            {
-              "label": "关闭",
-              "value": "false"
-            }
-          ],
           "action": {
             "type": "host",
             "actionId": "com.lifehub.plugin.lunasprout.set_reminder_enabled"
@@ -69,9 +67,8 @@
           }
         },
         {
-          "type": "chips",
+          "type": "segmented",
           "id": "remindMode",
-          "label": "提醒内容",
           "options": [
             {
               "label": "经前与经期",

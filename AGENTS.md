@@ -11,14 +11,14 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 - 最小改动；每个任务只触碰完成它所需的代码。
 - 新增或修改的代码写中文注释，解释「为什么」而不是复述代码。
 - 不在插件模块引入宿主 Compose、市场、备份管理器或 Android UI 组件。
-- 页面只改 `pages-v2/`，再运行宿主 `python tools/generate_v1_pages.py` 生成 `pages/`；不要手工编辑生成物。
+- 页面统一采用纯 v2 单轨，直接编辑 `pages/*.json`（`schemaVersion: 2`）。
 - 派生值（经期天数、周期天数、下次预计、预测偏差）一律实时计算，不落库；新增字段要兼容旧数据。
 - 预测逻辑通过 `CyclePredictor` 接口扩展；接入自适应算法或端侧神经网络时新增实现，不要改动记录结构与页面。
 - AI 工具保持只读，且不返回 `note` 正文。
 
 ## 协议与 schema
 
-- 页面 schema：页面由 JSON 声明，v1/v2 双轨；v1 文档不得使用 v2 专属节点与字段。
+- 页面 schema：页面由 JSON 声明，采用纯 v2 单轨（`pages/*.json`）。
 - 插件协议：manifest、`page`、`action`、`data`、`ai_tool`、`export_backup`、`import_backup`；provider 响应的 JSON 不得超过 512 KiB。
 - 数据 schema：`dataSchemaVersion` 变更时必须同时更新 manifest 与 `LunaSproutApkStorage.DATA_SCHEMA_VERSION`，并说明迁移方式。
 - 修改插件协议、页面 schema、数据 schema 或备份格式时，必须同步更新 `README.md`、`CLAUDE.md` 与本文件。

@@ -31,20 +31,17 @@
     {
       "id": "home",
       "title": "月芽",
-      "file": "pages/home.json",
-      "fileV2": "pages-v2/home.json"
+      "file": "pages/home.json"
     },
     {
       "id": "edit",
       "title": "经期记录",
-      "file": "pages/edit.json",
-      "fileV2": "pages-v2/edit.json"
+      "file": "pages/edit.json"
     },
     {
       "id": "settings",
       "title": "设置",
-      "file": "pages/settings.json",
-      "fileV2": "pages-v2/settings.json"
+      "file": "pages/settings.json"
     }
   ],
   "dataSchemaVersion": 1,
