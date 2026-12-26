@@ -33,8 +33,8 @@ android {
         applicationId = "com.lifehub.plugin.lunasprout"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
     }
 
     signingConfigs {
