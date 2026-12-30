@@ -8,7 +8,7 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主 Jet
 
 - 插件 ID / APK 包名：`com.lifehub.plugin.lunasprout`
 - Provider authority：`com.lifehub.plugin.lunasprout.provider`
-- 版本 `1.3.1`（`versionCode 6`） · 数据 schema 1 · `minHostVersion 12`
+- 版本 `1.3.1`（`versionCode 6`） · 数据 schema 1 · `minHostVersion 17`
 - 页面 3 页（`home` / `edit` / `settings`，纯 v2 单轨 `pages/*.json`） · 数据源 5 个 · action 15 个
 - 能力：`ui.action`、`storage.private`、`notification.schedule`
 - APK 协议 v1（内联，不使用分片）
