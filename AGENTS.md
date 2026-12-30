@@ -33,11 +33,11 @@ LifeHub 第一方经期记录插件，以独立 headless APK 分发。宿主渲�
 ## 验证
 
 ```powershell
-.\gradlew.bat testDebugUnitTest      # 单元测试 + 包自检（dev-harness 校验 manifest 与页面 schema）
+.\gradlew.bat testDebugUnitTest      # 单元测试 + 包自检 + 导出多场景 Fixture
 .\gradlew.bat :plugins:lunasprout-apk:assembleDebug
 ```
 
-涉及数据写入、备份导入导出、provider 调用方校验的改动，需要在真机上验证对应路径。
+涉及页面布局、水彩美术资源（须守 `PluginArtLimits`）或主题对比度改动时，同步在宿主仓库运行 `.\gradlew.bat :app:testDebugUnitTest --tests "com.lifehub.app.render.LunaSproutJvmVisualAndBehaviorTest"` 完成手机/平板与浅/深色无头视觉及无障碍回归；涉及数据写入、备份导入导出、provider 调用方校验的改动，需要在真机上验证对应路径。
 
 ## Git 提交
 
