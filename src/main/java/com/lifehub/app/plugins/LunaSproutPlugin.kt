@@ -12,6 +12,7 @@ import com.lifehub.pluginapi.PluginAiToolCallResponse
 import com.lifehub.pluginapi.PluginAiToolErrorCodes
 import com.lifehub.pluginapi.PluginAiToolErrorPayload
 import com.lifehub.pluginapi.PluginAiToolResultPayload
+import com.lifehub.pluginapi.PluginBar
 import com.lifehub.pluginapi.PluginButtonEmphasis
 import com.lifehub.pluginapi.PluginCalendarData
 import com.lifehub.pluginapi.PluginCalendarDay
@@ -24,14 +25,16 @@ import com.lifehub.pluginapi.PluginDataAction
 import com.lifehub.pluginapi.PluginDataItem
 import com.lifehub.pluginapi.PluginDataLimits
 import com.lifehub.pluginapi.PluginDataResult
+import com.lifehub.pluginapi.PluginDataTone
+import com.lifehub.pluginapi.PluginHostProtocol
 import com.lifehub.pluginapi.PluginMetric
 import com.lifehub.pluginapi.PluginPageDataContext
 import com.lifehub.pluginapi.PluginPageDataHandler
-import com.lifehub.pluginapi.PluginHostProtocol
 import com.lifehub.pluginapi.PluginSchedule
 import com.lifehub.pluginapi.PluginScheduledNotification
 import com.lifehub.pluginapi.PluginScheduledTaskResult
 import com.lifehub.pluginapi.PluginStorage
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -41,6 +44,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -97,8 +101,19 @@ internal data class CyclePhaseInfo(
     val phase: CyclePhase,
     /** 经期第几天；非经期为 null。 */
     val periodDay: Int? = null,
-    /** 距预计开始天数；负数表示预计已推迟，没有预测时为 null。 */
+    /** 距预计开始天数；负数表示比预计晚，没有预测时为 null。 */
     val daysUntilNext: Int? = null,
+)
+
+/** 预测窗口：用区间替代单日精确承诺，缓解周期自然波动带来的焦虑。 */
+internal data class PredictedWindow(
+    val expectedStart: LocalDate,
+    val windowStart: LocalDate,
+    val windowEnd: LocalDate,
+    val averageCycleDays: Int,
+    val minCycleDays: Int,
+    val maxCycleDays: Int,
+    val sampleCount: Int,
 )
 
 /** 派生计算：全部实时计算，不落库，避免历史数据漂移。 */
@@ -118,7 +133,20 @@ internal object CycleCalculator {
         return ChronoUnit.DAYS.between(prev, cur).toInt()
     }
 
-    /** 预测偏差：实际开始日 - 记录创建时的预测开始日；正数推迟，负数提前。 */
+    /** 最近至多 [maxSamples] 次落在合理范围内的历史周期长度（按时间正序）。 */
+    fun recentCycleLengths(
+        records: List<CycleRecord>,
+        maxSamples: Int = RECENT_CYCLE_WINDOW_SAMPLES,
+    ): List<Int> {
+        val sorted = sortByStart(records)
+        if (sorted.size < 2) return emptyList()
+        return sorted.zipWithNext { prev, cur -> cycleDays(prev, cur) }
+            .filterNotNull()
+            .filter { it in MIN_CYCLE_DAYS..MAX_CYCLE_DAYS }
+            .takeLast(maxSamples)
+    }
+
+    /** 预测偏差：实际开始日 - 记录创建时的预测开始日；正数偏晚，负数偏早。 */
     fun deviationDays(record: CycleRecord): Int? {
         val actual = parseDate(record.startDate) ?: return null
         val predicted = record.predictedStartDate?.let { parseDate(it) } ?: return null
@@ -175,52 +203,51 @@ internal object CycleCalculator {
 }
 
 /**
- * 温馨提示素材库：按阶段分组，每条都很短，展示时统一追加「请遵医嘱」。
+ * 温馨提示素材库：按阶段分组，语气平静克制，展示时统一追加「（请遵医嘱）」。
  *
- * 内容整理自公开的健康教育资料（医院与卫健委科普、经期与经前期综合征管理建议），
- * 只做一般生活提醒，不构成诊断或治疗意见。
+ * 内容整理自公开健康教育资料，只做一般生活护理提醒，不构成诊断或治疗意见。
  */
 internal object CycleTips {
     const val DISCLAIMER = "（请遵医嘱）"
 
     private val period = listOf(
         "注意腰腹保暖，可用热水袋热敷下腹",
-        "少吃生冷辛辣，多喝温开水",
-        "避免剧烈运动，可做温和拉伸",
-        "保证睡眠，别熬夜",
-        "卫生巾 3–4 小时更换一次",
-        "每天用温水清洗外阴，不盆浴",
-        "保持心情舒畅，紧张会加重不适",
-        "痛经明显别硬扛，及时就医",
+        "饮食偏清淡温热，多喝温开水",
+        "避免剧烈运动，可做温和舒缓拉伸",
+        "尽量保证充足睡眠，早点休息",
+        "卫生用品建议每 3–4 小时更换一次",
+        "每天用温水清洗外阴，避免盆浴",
+        "放慢节奏，放松情绪有助于舒缓不适",
+        "若痛经明显影响生活，建议及时咨询医生",
     )
 
     private val prePeriod = listOf(
-        "饮食少盐少糖，减轻水肿腹胀",
-        "少喝咖啡和酒，减少咖啡因",
-        "少量多餐，保持血糖平稳",
-        "多吃全麦、燕麦等复合碳水",
-        "每天睡够 7–8 小时，别熬夜",
-        "适度有氧运动，缓解经前不适",
-        "情绪敏感时试试深呼吸",
-        "提前备好卫生用品",
+        "饮食少盐少糖，有助于减轻水肿和腹胀",
+        "适当减少咖啡因与酒精摄入",
+        "少量多餐，保持精力平稳",
+        "可多选择全麦、燕麦等温和谷物",
+        "每天睡够 7–8 小时，规律作息",
+        "适度散步或轻有氧运动，舒缓经前疲惫",
+        "感到情绪紧绷时，可以试试慢呼吸放松",
+        "提前备好随身卫生用品，从容应对",
     )
 
     private val ovulation = listOf(
-        "晨起测基础体温，记录变化",
-        "分泌物变透明拉丝，注意清洁",
-        "轻微单侧下腹隐痛，多休息",
-        "情绪波动时试试深呼吸放松",
-        "保持外阴清洁干燥",
-        "规律作息，别熬夜",
+        "可随手留意晨起体温与精力变化",
+        "分泌物增多属常见生理变化，注意清洁透气",
+        "若出现轻微单侧下腹隐痛，多休息观察",
+        "情绪偶有起伏时，留一点放松和独处时间",
+        "保持日常清洁干燥，穿着透气棉质衣物",
+        "规律作息与均衡饮食，保持身心轻盈",
     )
 
     private val general = listOf(
-        "规律作息，保持充足睡眠",
-        "均衡饮食，多吃蔬果",
-        "每周适度运动 3–5 次",
-        "坚持记录经期，留意周期变化",
-        "保持情绪稳定，减少压力",
-        "周期或经量明显异常时及时就医",
+        "规律作息，尽量保持相对固定的睡眠节奏",
+        "均衡饮食，日常多补充蔬果与优质蛋白",
+        "每周安排 3–5 次温和适度的运动",
+        "坚持随手记录经期，慢慢了解自己的节奏",
+        "留出舒缓压力的时间，照顾好日常情绪",
+        "如周期或经量持续明显变化，建议咨询医生",
     )
 
     fun library(phase: CyclePhase): List<String> = when (phase) {
@@ -242,8 +269,8 @@ internal object CycleTips {
 internal data class PredictedPeriod(val startDate: LocalDate, val endDate: LocalDate)
 
 /**
- * 周期预测器。当前只有 28 天基准实现；后续接入自适应算法或端侧神经网络时
- * 只需新增实现并按 [CycleRecord.predictionSource] 选择，不必改动记录与页面。
+ * 周期预测器。当前为 28 天基准 + 最近周期波动窗口实现；
+ * 后续接入更复杂算法时只需新增实现并按 [CycleRecord.predictionSource] 选择。
  */
 internal interface CyclePredictor {
     val source: String
@@ -274,15 +301,56 @@ internal object BaselineCyclePredictor : CyclePredictor {
             PredictedPeriod(start, start.plusDays((periodDays - 1).toLong()))
         }
     }
+
+    /**
+     * 结合最近至多 6 次周期波动计算温和预计窗口。
+     * 样本不足 2 次时回退至默认周期 ±1 天。
+     */
+    fun predictWindow(
+        records: List<CycleRecord>,
+        profile: CycleProfile,
+    ): PredictedWindow? {
+        val sorted = CycleCalculator.sortByStart(records)
+        val lastStart = sorted.lastOrNull()?.let { parseDate(it.startDate) } ?: return null
+        val defaultCycle = profile.defaultCycleDays.coerceIn(MIN_CYCLE_DAYS, MAX_CYCLE_DAYS)
+        val samples = CycleCalculator.recentCycleLengths(sorted)
+        if (samples.size < 2) {
+            val expected = lastStart.plusDays(defaultCycle.toLong())
+            return PredictedWindow(
+                expectedStart = expected,
+                windowStart = expected.minusDays(1),
+                windowEnd = expected.plusDays(1),
+                averageCycleDays = defaultCycle,
+                minCycleDays = (defaultCycle - 1).coerceAtLeast(MIN_CYCLE_DAYS),
+                maxCycleDays = (defaultCycle + 1).coerceAtMost(MAX_CYCLE_DAYS),
+                sampleCount = samples.size,
+            )
+        }
+        val avg = samples.average().roundToInt().coerceIn(MIN_CYCLE_DAYS, MAX_CYCLE_DAYS)
+        val minLen = samples.min()
+        val maxLen = samples.max()
+        val earlySpread = (avg - minLen).coerceIn(1, MAX_WINDOW_SPREAD_DAYS)
+        val lateSpread = (maxLen - avg).coerceIn(1, MAX_WINDOW_SPREAD_DAYS)
+        val expected = lastStart.plusDays(avg.toLong())
+        return PredictedWindow(
+            expectedStart = expected,
+            windowStart = expected.minusDays(earlySpread.toLong()),
+            windowEnd = expected.plusDays(lateSpread.toLong()),
+            averageCycleDays = avg,
+            minCycleDays = minLen,
+            maxCycleDays = maxLen,
+            sampleCount = samples.size,
+        )
+    }
 }
 
 /**
- * 月芽：经期记录与 28 天基准预测。
+ * 月芽：经期记录、温柔周期估算与植物手账式日常陪伴。
  *
- * - 一键打卡「经期来了 / 经期结束了」，自动计算经期天数与周期天数
- * - 历史补录、编辑与删除，修改后相邻周期实时重算
- * - 月历区分已记录经期（实心）与预测经期（虚线）
- * - 派生值一律实时计算，不落库
+ * - 一键打卡「经期来了 / 经期结束了」，支持误触撤销与删除撤销
+ * - 月历三重视觉编码（已记录实心、预计虚线、排卵期圆点）与点选上下文直达
+ * - 周期趋势图与温和预测窗口，避免单日误差引发焦虑
+ * - 数据完全保存在本机，提供透明说明与一键清空
  */
 object LunaSproutPlugin : PluginModule {
     const val PLUGIN_ID: String = "com.lifehub.plugin.lunasprout"
@@ -293,6 +361,7 @@ object LunaSproutPlugin : PluginModule {
     const val SOURCE_CALENDAR: String = "lunasprout_calendar"
     const val SOURCE_HISTORY: String = "lunasprout_history"
     const val SOURCE_TIPS: String = "lunasprout_tips"
+    const val SOURCE_STATS: String = "lunasprout_stats"
 
     const val AI_TOOL_STATUS: String = "get_cycle_status"
     const val AI_TOOL_RECENT_PERIODS: String = "list_recent_periods"
@@ -307,12 +376,22 @@ object LunaSproutPlugin : PluginModule {
     private const val PAGE_EDIT = "edit"
     private const val PAGE_SETTINGS = "settings"
 
+    private const val ART_PHASE_PERIOD = "art/phase_period.webp"
+    private const val ART_PHASE_PRE_PERIOD = "art/phase_pre_period.webp"
+    private const val ART_PHASE_OVULATION = "art/phase_ovulation.webp"
+    private const val ART_PHASE_GENERAL = "art/phase_general.webp"
+    private const val ART_RECORD_ONGOING = "art/record_ongoing.webp"
+    private const val ART_RECORD_DONE = "art/record_done.webp"
+
     const val ACTION_START_PERIOD: String = "$PLUGIN_ID.start_period"
     const val ACTION_END_PERIOD: String = "$PLUGIN_ID.end_period"
     const val ACTION_REOPEN_PERIOD: String = "$PLUGIN_ID.reopen_period"
     const val ACTION_SAVE_RECORD: String = "$PLUGIN_ID.save_record"
     const val ACTION_DELETE_RECORD: String = "$PLUGIN_ID.delete_record"
+    const val ACTION_RESTORE_RECORD: String = "$PLUGIN_ID.restore_record"
+    const val ACTION_FILL_DEFAULT_END: String = "$PLUGIN_ID.fill_default_end"
     const val ACTION_SAVE_PROFILE: String = "$PLUGIN_ID.save_profile"
+    const val ACTION_CLEAR_ALL_DATA: String = "$PLUGIN_ID.clear_all_data"
     const val ACTION_SHIFT_MONTH: String = "$PLUGIN_ID.shift_month"
     const val ACTION_SELECT_DAY: String = "$PLUGIN_ID.select_day"
     const val ACTION_OPEN_SETTINGS: String = "$PLUGIN_ID.open_settings"
@@ -325,6 +404,7 @@ object LunaSproutPlugin : PluginModule {
         ACTION_SET_REMINDER_ENABLED,
         ACTION_SET_REMINDER_TIME,
         ACTION_SET_REMINDER_MODE,
+        ACTION_CLEAR_ALL_DATA,
     )
 
     private const val AI_LIMIT_DEFAULT = 6
@@ -339,7 +419,7 @@ object LunaSproutPlugin : PluginModule {
 
     private val confirmDelete = PluginConfirmDialog(
         title = "删除这条经期记录？",
-        message = "删除后相邻周期会重新计算。",
+        message = "删除后相邻周期会自动重算，删除后仍可在提示条中点击撤销恢复。",
         confirmLabel = "删除",
         cancelLabel = "取消",
     )
@@ -350,7 +430,10 @@ object LunaSproutPlugin : PluginModule {
         ACTION_REOPEN_PERIOD to PluginActionHandler { context -> reopenPeriod(context) },
         ACTION_SAVE_RECORD to PluginActionHandler { context -> saveRecord(context) },
         ACTION_DELETE_RECORD to PluginActionHandler { context -> deleteRecord(context) },
+        ACTION_RESTORE_RECORD to PluginActionHandler { context -> restoreRecord(context) },
+        ACTION_FILL_DEFAULT_END to PluginActionHandler { context -> fillDefaultEnd(context) },
         ACTION_SAVE_PROFILE to PluginActionHandler { context -> saveProfile(context) },
+        ACTION_CLEAR_ALL_DATA to PluginActionHandler { context -> clearAllData(context) },
         ACTION_SHIFT_MONTH to PluginActionHandler { context -> shiftMonth(context) },
         ACTION_SELECT_DAY to PluginActionHandler { context -> selectDay(context) },
         ACTION_OPEN_SETTINGS to PluginActionHandler { context -> openSettings(context) },
@@ -371,6 +454,9 @@ object LunaSproutPlugin : PluginModule {
         },
         dataSourceKey(PLUGIN_ID, SOURCE_TIPS) to PluginPageDataHandler { context ->
             loadTips(context)
+        },
+        dataSourceKey(PLUGIN_ID, SOURCE_STATS) to PluginPageDataHandler { context ->
+            loadStats(context)
         },
     )
 
@@ -415,7 +501,7 @@ object LunaSproutPlugin : PluginModule {
         return runCatching {
             storage.insert(COLLECTION_RECORDS, json.encodeToString(record), record.id)
             PluginActionResult.Refresh(
-                message = "已记录经期开始",
+                message = "已记录今天经期开始",
                 undoLabel = "撤销",
                 undoAction = PluginAction.Host(
                     ACTION_DELETE_RECORD,
@@ -531,7 +617,7 @@ object LunaSproutPlugin : PluginModule {
         }
         if (conflict != null) {
             return PluginActionResult.Failure(
-                "与 ${formatMonthDay(conflict.startDate)} 的记录日期重叠",
+                "与 ${formatRecordRange(conflict, today)} 的记录日期重叠",
             )
         }
 
@@ -573,15 +659,88 @@ object LunaSproutPlugin : PluginModule {
         }
     }
 
+    /** 编辑页快捷填入：按默认经期天数自动计算结束日（不超过今天）。 */
+    private fun fillDefaultEnd(context: PluginActionContext): PluginActionResult {
+        val storage = context.storage
+            ?: return PluginActionResult.Failure("插件未获得私有存储授权")
+        val params = context.request.params
+        val startRaw = params["startDate"]?.trim().orEmpty()
+        if (startRaw.isBlank()) return PluginActionResult.Failure("请先选择开始日期")
+        val start = parseDate(startRaw)
+            ?: return PluginActionResult.Failure("开始日期格式不正确")
+        val today = LocalDate.now()
+        if (start.isAfter(today)) return PluginActionResult.Failure("开始日期不能晚于今天")
+        val profile = readProfile(storage)
+        val defaultPeriod = profile.defaultPeriodDays.coerceIn(MIN_PERIOD_DAYS, MAX_PERIOD_DAYS)
+        val candidate = start.plusDays((defaultPeriod - 1).toLong())
+        val end = if (candidate.isAfter(today)) today else candidate
+        val nextParams = buildMap {
+            params["id"]?.takeIf { it.isNotBlank() }?.let { put("id", it) }
+            put("startDate", start.toString())
+            put("endDate", end.toString())
+            put("note", params["note"].orEmpty())
+        }
+        return PluginActionResult.Navigate(PAGE_EDIT, nextParams)
+    }
+
     private fun deleteRecord(context: PluginActionContext): PluginActionResult {
         val storage = context.storage
             ?: return PluginActionResult.Failure("插件未获得私有存储授权")
         val id = context.request.params["id"]?.trim().orEmpty()
         if (id.isBlank()) return PluginActionResult.Failure("缺少记录 ID")
-        return if (storage.delete(COLLECTION_RECORDS, id)) {
-            PluginActionResult.Refresh(message = "已删除记录")
+        val existing = storage.get(COLLECTION_RECORDS, id)
+            ?: return PluginActionResult.Failure("记录不存在")
+        val record = runCatching { json.decodeFromString<CycleRecord>(existing.payload) }.getOrNull()
+        if (!storage.delete(COLLECTION_RECORDS, id)) {
+            return PluginActionResult.Failure("记录不存在")
+        }
+        // 记录序列化长度在参数上限内时附带撤销动作，误删可一键恢复。
+        val undoParams = record?.let { buildRestoreParams(it) }
+        return if (undoParams != null) {
+            PluginActionResult.Refresh(
+                message = "已删除记录",
+                undoLabel = "撤销",
+                undoAction = PluginAction.Host(ACTION_RESTORE_RECORD, undoParams),
+            )
         } else {
-            PluginActionResult.Failure("记录不存在")
+            PluginActionResult.Refresh(message = "已删除记录")
+        }
+    }
+
+    private fun restoreRecord(context: PluginActionContext): PluginActionResult {
+        val storage = context.storage
+            ?: return PluginActionResult.Failure("插件未获得私有存储授权")
+        val params = context.request.params
+        val id = params["id"]?.trim().orEmpty()
+        val startDate = params["startDate"]?.trim().orEmpty()
+        if (id.isBlank() || parseDate(startDate) == null) {
+            return PluginActionResult.Failure("恢复参数不完整")
+        }
+        if (storage.get(COLLECTION_RECORDS, id) != null) {
+            return PluginActionResult.Failure("记录已存在，无需重复恢复")
+        }
+        val endDate = params["endDate"]?.trim()?.takeIf { it.isNotBlank() }
+        if (endDate != null && parseDate(endDate) == null) {
+            return PluginActionResult.Failure("结束日期格式不正确")
+        }
+        val now = Instant.now().toString()
+        val restored = CycleRecord(
+            id = id,
+            startDate = startDate,
+            endDate = endDate,
+            predictedStartDate = params["predictedStartDate"]?.trim()?.takeIf { it.isNotBlank() },
+            predictionSource = params["predictionSource"]?.trim()?.takeIf { it.isNotBlank() }
+                ?: PREDICTION_BASELINE,
+            predictionCycleDays = params["predictionCycleDays"]?.toIntOrNull(),
+            note = params["note"].orEmpty().take(MAX_NOTE_LENGTH),
+            createdAt = params["createdAt"]?.takeIf { it.isNotBlank() } ?: now,
+            updatedAt = now,
+        )
+        return runCatching {
+            storage.insert(COLLECTION_RECORDS, json.encodeToString(restored), restored.id)
+            PluginActionResult.Refresh(message = "已恢复经期记录")
+        }.getOrElse { error ->
+            PluginActionResult.Failure("恢复失败：${error.message ?: "未知错误"}")
         }
     }
 
@@ -608,7 +767,7 @@ object LunaSproutPlugin : PluginModule {
         }
         val birthYearRaw = params["birthYear"].orEmpty().trim()
         val birthYear = if (birthYearRaw.isBlank()) {
-            current.birthYear
+            null
         } else {
             birthYearRaw.toIntOrNull() ?: return PluginActionResult.Failure("出生年份不合法")
         }
@@ -618,7 +777,7 @@ object LunaSproutPlugin : PluginModule {
         }
         val weightRaw = params["weightKg"].orEmpty().trim()
         val weight = if (weightRaw.isBlank()) {
-            current.weightKg
+            null
         } else {
             weightRaw.toDoubleOrNull() ?: return PluginActionResult.Failure("体重不合法")
         }
@@ -647,6 +806,22 @@ object LunaSproutPlugin : PluginModule {
         }
     }
 
+    /** 清空全部本机数据（经期记录、基础设置与提醒）并返回首页。 */
+    private fun clearAllData(context: PluginActionContext): PluginActionResult {
+        val storage = context.storage
+            ?: return PluginActionResult.Failure("插件未获得私有存储授权")
+        return runCatching {
+            storage.readAllRecords(COLLECTION_RECORDS).forEach { record ->
+                storage.delete(COLLECTION_RECORDS, record.id)
+            }
+            storage.delete(COLLECTION_PROFILE, PROFILE_ID)
+            storage.delete(COLLECTION_REMINDER, REMINDER_ID)
+            PluginActionResult.Navigate(PAGE_HOME)
+        }.getOrElse { error ->
+            PluginActionResult.Failure("清空失败：${error.message ?: "未知错误"}")
+        }
+    }
+
     private fun shiftMonth(context: PluginActionContext): PluginActionResult {
         val today = LocalDate.now()
         val anchor = parseDate(context.request.params["anchor"].orEmpty()) ?: today
@@ -655,13 +830,28 @@ object LunaSproutPlugin : PluginModule {
         return PluginActionResult.Navigate(PAGE_HOME, mapOf("anchor" to shifted.toString()))
     }
 
-    /** 月历点选日期：带着该日期进入补录页。 */
+    /**
+     * 月历点选日期：
+     * - 若该日期落在已有记录区间内，直接进入该记录编辑页；
+     * - 否则带着该日期进入补录页。
+     */
     private fun selectDay(context: PluginActionContext): PluginActionResult {
-        val date = context.request.params["date"]?.trim().orEmpty()
-        if (date.isBlank()) return PluginActionResult.Failure("缺少日期")
+        val dateRaw = context.request.params["date"]?.trim().orEmpty()
+        val parsed = parseDate(dateRaw) ?: return PluginActionResult.Failure("缺少日期")
+        val storage = context.storage
+        val today = LocalDate.now()
+        val matched = storage?.let { pluginStorage ->
+            readRecords(pluginStorage).firstOrNull { record ->
+                val range = CycleCalculator.effectiveRange(record, today) ?: return@firstOrNull false
+                !parsed.isBefore(range.first) && !parsed.isAfter(range.second)
+            }
+        }
+        if (matched != null) {
+            return PluginActionResult.Navigate(PAGE_EDIT, editParams(matched))
+        }
         return PluginActionResult.Navigate(
             PAGE_EDIT,
-            mapOf("startDate" to date, "endDate" to "", "note" to ""),
+            mapOf("startDate" to dateRaw, "endDate" to "", "note" to ""),
         )
     }
 
@@ -814,16 +1004,34 @@ object LunaSproutPlugin : PluginModule {
         val profile = readProfile(storage)
         val sorted = CycleCalculator.sortByStart(readRecords(storage))
         val ongoing = CycleCalculator.ongoing(sorted)
-        val next = BaselineCyclePredictor.predict(sorted, profile, cycles = 1).firstOrNull()
+        val window = BaselineCyclePredictor.predictWindow(sorted, profile)
 
         val metrics = mutableListOf<PluginMetric>()
         val primary: PluginDataAction
+        val periodLabel: String
         if (ongoing != null) {
+            val day = CycleCalculator.periodDays(ongoing, today)
+            val defaultPeriod = profile.defaultPeriodDays.coerceIn(MIN_PERIOD_DAYS, MAX_PERIOD_DAYS)
+            val startedToday = ongoing.startDate == today.toString()
+            periodLabel = if (startedToday) {
+                "今天已开始 · 可点下方修改"
+            } else {
+                "开始于 ${formatMonthDay(ongoing.startDate)}"
+            }
             metrics += PluginMetric(
-                label = "经期第",
-                value = "${CycleCalculator.periodDays(ongoing, today)} 天",
+                label = "经期进行中",
+                value = "第 $day 天",
+                tone = PluginDataTone.NEGATIVE,
             )
-            metrics += PluginMetric(label = "开始于", value = formatMonthDay(ongoing.startDate))
+            metrics += PluginMetric(
+                label = "经期进度",
+                value = "$day / $defaultPeriod 天",
+                ratio = (day.toFloat() / defaultPeriod.toFloat()).coerceIn(0f, 1f),
+            )
+            metrics += PluginMetric(
+                label = "开始日期",
+                value = formatMonthDay(ongoing.startDate),
+            )
             primary = PluginDataAction(
                 label = "经期结束了",
                 action = PluginAction.Host(ACTION_END_PERIOD, mapOf("id" to ongoing.id)),
@@ -831,24 +1039,52 @@ object LunaSproutPlugin : PluginModule {
             )
         } else {
             val last = sorted.lastOrNull()
-            if (last == null) {
+            if (last == null || window == null) {
+                periodLabel = "本机隐私保存"
                 metrics += PluginMetric(label = "当前状态", value = "还没有记录")
             } else {
-                val daysUntil = next?.let { ChronoUnit.DAYS.between(today, it.startDate).toInt() }
+                val daysUntil = ChronoUnit.DAYS.between(today, window.expectedStart).toInt()
+                periodLabel = "预计 ${formatWindowRange(window.windowStart, window.windowEnd)} · 仅供参考"
                 metrics += when {
-                    daysUntil == null -> PluginMetric(label = "当前状态", value = "—")
-                    daysUntil > 0 -> PluginMetric(label = "距下次预计", value = "$daysUntil 天")
-                    daysUntil == 0 -> PluginMetric(label = "预计今天开始", value = "今天")
-                    else -> PluginMetric(label = "预计已推迟", value = "${-daysUntil} 天")
+                    daysUntil > 0 -> PluginMetric(
+                        label = "距下次预计",
+                        value = "$daysUntil 天",
+                        tone = PluginDataTone.POSITIVE,
+                    )
+
+                    daysUntil == 0 -> PluginMetric(
+                        label = "预计窗口内",
+                        value = "今天",
+                        tone = PluginDataTone.NEUTRAL,
+                    )
+
+                    else -> PluginMetric(
+                        label = "比预计晚",
+                        value = "${-daysUntil} 天",
+                        tone = PluginDataTone.NEUTRAL,
+                    )
+                }
+                val lastStart = parseDate(last.startDate)
+                if (lastStart != null) {
+                    val cycleDay = (ChronoUnit.DAYS.between(lastStart, today).toInt() + 1)
+                        .coerceAtLeast(1)
+                    metrics += PluginMetric(
+                        label = "本周期进度",
+                        value = "第 $cycleDay 天",
+                        ratio = (cycleDay.toFloat() / window.averageCycleDays.toFloat())
+                            .coerceIn(0f, 1f),
+                    )
                 }
                 val previous = sorted.dropLast(1).lastOrNull()
-                val cycleDays = CycleCalculator.cycleDays(previous, last)
+                val lastCycleDays = CycleCalculator.cycleDays(previous, last)
                 metrics += PluginMetric(
                     label = "上次周期",
-                    value = cycleDays?.let { "$it 天" } ?: "—",
+                    value = lastCycleDays?.let { "$it 天" } ?: "—",
                 )
-                CycleCalculator.deviationDays(last)?.let { deviation ->
-                    metrics += PluginMetric(label = "预测偏差", value = formatSignedDays(deviation))
+                metrics += if (window.sampleCount >= 2) {
+                    PluginMetric(label = "近期均值", value = "${window.averageCycleDays} 天")
+                } else {
+                    PluginMetric(label = "默认周期", value = "${profile.defaultCycleDays} 天")
                 }
             }
             primary = PluginDataAction(
@@ -857,7 +1093,11 @@ object LunaSproutPlugin : PluginModule {
                 emphasis = PluginButtonEmphasis.PRIMARY,
             )
         }
-        return PluginDataResult(metrics = metrics, primaryAction = primary)
+        return PluginDataResult(
+            metrics = metrics,
+            primaryAction = primary,
+            periodLabel = periodLabel,
+        )
     }
 
     private fun loadCalendar(context: PluginPageDataContext): PluginDataResult {
@@ -870,6 +1110,11 @@ object LunaSproutPlugin : PluginModule {
         val predictions = BaselineCyclePredictor
             .predict(records, profile, cycles = CALENDAR_PREDICTION_CYCLES)
             .filter { !it.endDate.isBefore(today) }
+        val ovulationWindows = predictions.map { predicted ->
+            val peak = predicted.startDate.minusDays(OVULATION_OFFSET_DAYS.toLong())
+            peak.minusDays(OVULATION_WINDOW_DAYS.toLong()) to
+                peak.plusDays(OVULATION_WINDOW_DAYS.toLong())
+        }
 
         val firstDay = month.atDay(1)
         val leading = firstDay.dayOfWeek.value - 1
@@ -877,7 +1122,7 @@ object LunaSproutPlugin : PluginModule {
         val totalCells = ((leading + month.lengthOfMonth() + 6) / 7) * 7
         val days = (0 until totalCells).map { offset ->
             val date = gridStart.plusDays(offset.toLong())
-            val marks = marksFor(date, records, predictions, today)
+            val marks = marksFor(date, records, predictions, ovulationWindows, today)
             PluginCalendarDay(
                 date = date.toString(),
                 day = date.dayOfMonth,
@@ -894,17 +1139,59 @@ object LunaSproutPlugin : PluginModule {
                 days = days,
                 legend = listOf(
                     PluginCalendarLegend(
-                        label = "经期",
-                        tone = PluginCalendarTone.TERTIARY,
+                        label = "已记录经期",
+                        tone = PluginCalendarTone.PRIMARY,
                         style = PluginCalendarMarkStyle.SOLID,
                     ),
                     PluginCalendarLegend(
-                        label = "预计",
+                        label = "预计经期（推算）",
                         tone = PluginCalendarTone.TERTIARY,
                         style = PluginCalendarMarkStyle.DASHED,
                     ),
+                    PluginCalendarLegend(
+                        label = "排卵期（估算）",
+                        tone = PluginCalendarTone.SECONDARY,
+                        style = PluginCalendarMarkStyle.DOT,
+                    ),
                 ),
             ),
+        )
+    }
+
+    private fun loadStats(context: PluginPageDataContext): PluginDataResult {
+        val storage = context.storage ?: return storageDenied()
+        val sorted = CycleCalculator.sortByStart(readRecords(storage))
+        val pairs = sorted.zipWithNext { prev, cur ->
+            val length = CycleCalculator.cycleDays(prev, cur)
+            if (length != null && length in MIN_CYCLE_DAYS..MAX_CYCLE_DAYS) {
+                cur to length
+            } else {
+                null
+            }
+        }.filterNotNull().takeLast(RECENT_CYCLE_WINDOW_SAMPLES)
+
+        if (pairs.isEmpty()) {
+            return PluginDataResult(
+                emptyTitle = "记录两次经期后展示周期趋势",
+                emptyMessage = "21–35 天均属常见范围，月芽只帮助你观察自己的节奏变化。",
+            )
+        }
+        val maxVal = pairs.maxOf { it.second }.coerceAtLeast(1)
+        val avg = pairs.map { it.second }.average().roundToInt()
+        val minVal = pairs.minOf { it.second }
+        val bars = pairs.map { (record, days) ->
+            val date = parseDate(record.startDate)
+            val label = if (date != null) "${date.monthValue}/${date.dayOfMonth}" else record.startDate
+            PluginBar(
+                label = label,
+                value = "${days}天",
+                ratio = (days.toFloat() / maxVal.toFloat()).coerceIn(0.15f, 1f),
+            )
+        }
+        return PluginDataResult(
+            bars = bars,
+            chartTotal = "均值 $avg 天（$minVal–$maxVal 天）",
+            periodLabel = "21–35 天均属常见",
         )
     }
 
@@ -919,29 +1206,57 @@ object LunaSproutPlugin : PluginModule {
         return PluginDataResult(
             items = items,
             emptyTitle = "还没有经期记录",
-            emptyMessage = "点「经期来了」开始记录，或补录一次历史经期。",
+            emptyMessage = "点「经期来了」开始记录，或点右上角补录一次历史经期。",
         )
     }
 
-    /** 温馨提示：按当前阶段从素材库随机取 1~2 条，每次打开页面都可能不同。 */
+    /** 温馨提示：配手绘水彩圆章，首次无记录给出温和引导，比预计晚时补充安抚说明。 */
     private fun loadTips(context: PluginPageDataContext): PluginDataResult {
         val storage = context.storage ?: return storageDenied()
-        val info = CycleCalculator.currentPhase(
-            readRecords(storage),
-            readProfile(storage),
-            LocalDate.now(),
-        )
+        val records = readRecords(storage)
+        val profile = readProfile(storage)
+        if (records.isEmpty()) {
+            return PluginDataResult(
+                items = listOf(
+                    PluginDataItem(
+                        id = "tip-onboarding",
+                        title = "记录 2–3 个周期后，月芽会结合波动给出预计窗口" + CycleTips.DISCLAIMER,
+                        subtitle = "初次相遇 · 本机隐私保存",
+                        titleMaxLines = 3,
+                        leadingArtAsset = ART_PHASE_GENERAL,
+                        leadingText = "🌿",
+                    ),
+                ),
+            )
+        }
+        val today = LocalDate.now()
+        val info = CycleCalculator.currentPhase(records, profile, today)
         val tips = CycleTips.pick(info.phase, Random.Default)
-        return PluginDataResult(
-            items = tips.mapIndexed { index, tip ->
-                PluginDataItem(
-                    id = "tip-${info.phase.name.lowercase(Locale.ROOT)}-$index",
-                    title = tip + CycleTips.DISCLAIMER,
-                    subtitle = phaseLabel(info),
-                    leadingText = phaseEmoji(info.phase),
-                )
-            },
-        )
+        val items = mutableListOf<PluginDataItem>()
+        val daysUntil = info.daysUntilNext
+        if (info.phase != CyclePhase.PERIOD && daysUntil != null && daysUntil < 0) {
+            items += PluginDataItem(
+                id = "tip-gentle-late",
+                title = "比预计晚 ${-daysUntil} 天，周期常受作息、压力或季节波动影响；若持续偏晚或有不适建议就医" +
+                    CycleTips.DISCLAIMER,
+                subtitle = "温和提示",
+                titleMaxLines = 3,
+                leadingArtAsset = ART_PHASE_PRE_PERIOD,
+                leadingText = "🌙",
+            )
+        }
+        val remainingSlots = (MAX_TIPS_PER_VIEW - items.size).coerceAtLeast(1)
+        tips.take(remainingSlots).forEachIndexed { index, tip ->
+            items += PluginDataItem(
+                id = "tip-${info.phase.name.lowercase(Locale.ROOT)}-$index",
+                title = tip + CycleTips.DISCLAIMER,
+                subtitle = phaseLabel(info),
+                titleMaxLines = 3,
+                leadingArtAsset = phaseArtAsset(info.phase),
+                leadingText = phaseEmoji(info.phase),
+            )
+        }
+        return PluginDataResult(items = items)
     }
 
     // ------------------------------------------------------------------
@@ -956,10 +1271,10 @@ object LunaSproutPlugin : PluginModule {
         val profile = readProfile(storage)
         val sorted = CycleCalculator.sortByStart(readRecords(storage))
         val ongoing = CycleCalculator.ongoing(sorted)
-        val next = BaselineCyclePredictor.predict(sorted, profile, cycles = 1).firstOrNull()
+        val window = BaselineCyclePredictor.predictWindow(sorted, profile)
         val last = sorted.lastOrNull()
         val previous = sorted.dropLast(1).lastOrNull()
-        val daysUntil = next?.let { ChronoUnit.DAYS.between(today, it.startDate).toInt() }
+        val daysUntil = window?.let { ChronoUnit.DAYS.between(today, it.expectedStart).toInt() }
 
         val data = buildJsonObject {
             put("date", today.toString())
@@ -968,7 +1283,12 @@ object LunaSproutPlugin : PluginModule {
                 put("periodDay", CycleCalculator.periodDays(it, today))
                 put("periodStartDate", it.startDate)
             }
-            next?.let { put("nextPredictedStartDate", it.startDate.toString()) }
+            window?.let {
+                put("nextPredictedStartDate", it.expectedStart.toString())
+                put("predictedWindowStart", it.windowStart.toString())
+                put("predictedWindowEnd", it.windowEnd.toString())
+                put("averageCycleDays", it.averageCycleDays)
+            }
             if (ongoing == null && daysUntil != null) {
                 put("daysUntilNextPredictedStart", daysUntil)
             }
@@ -984,9 +1304,9 @@ object LunaSproutPlugin : PluginModule {
                 "经期第 ${CycleCalculator.periodDays(ongoing, today)} 天（开始于 ${ongoing.startDate}）"
 
             daysUntil == null -> "还没有经期记录"
-            daysUntil > 0 -> "距下次预计开始还有 $daysUntil 天（预计 ${next?.startDate}）"
-            daysUntil == 0 -> "预计今天开始（${next?.startDate}）"
-            else -> "预计已推迟 ${-daysUntil} 天（预计 ${next?.startDate}）"
+            daysUntil > 0 -> "距下次预计开始还有 $daysUntil 天（预计窗口 ${window?.windowStart} 至 ${window?.windowEnd}）"
+            daysUntil == 0 -> "处于预计开始窗口内（预计 ${window?.expectedStart}）"
+            else -> "比预计晚 ${-daysUntil} 天（原预计 ${window?.expectedStart}，仅供参考）"
         }
         return PluginAiToolCallResponse(
             ok = true,
@@ -1012,7 +1332,7 @@ object LunaSproutPlugin : PluginModule {
             put(
                 "periods",
                 buildJsonArray {
-                    recent.forEachIndexed { index, record ->
+                    recent.forEach { record ->
                         val previous = sorted.getOrNull(sorted.indexOf(record) - 1)
                         add(
                             buildJsonObject {
@@ -1048,6 +1368,7 @@ object LunaSproutPlugin : PluginModule {
         date: LocalDate,
         records: List<CycleRecord>,
         predictions: List<PredictedPeriod>,
+        ovulationWindows: List<Pair<LocalDate, LocalDate>>,
         today: LocalDate,
     ): List<PluginCalendarMark> {
         val recorded = records.firstOrNull { record ->
@@ -1056,11 +1377,12 @@ object LunaSproutPlugin : PluginModule {
         }
         if (recorded != null) {
             val range = CycleCalculator.effectiveRange(recorded, today)!!
+            val dayIndex = (ChronoUnit.DAYS.between(range.first, date).toInt() + 1).coerceAtLeast(1)
             return listOf(
                 PluginCalendarMark(
-                    tone = PluginCalendarTone.TERTIARY,
+                    tone = PluginCalendarTone.PRIMARY,
                     style = PluginCalendarMarkStyle.SOLID,
-                    label = "经期",
+                    label = "经期第${dayIndex}天（已记录）",
                     rangeStart = date == range.first,
                     rangeEnd = date == range.second,
                 ),
@@ -1074,9 +1396,21 @@ object LunaSproutPlugin : PluginModule {
                 PluginCalendarMark(
                     tone = PluginCalendarTone.TERTIARY,
                     style = PluginCalendarMarkStyle.DASHED,
-                    label = "预计经期",
+                    label = "预计经期（推算，可能提前或推后）",
                     rangeStart = date == predicted.startDate,
                     rangeEnd = date == predicted.endDate,
+                ),
+            )
+        }
+        val inOvulation = ovulationWindows.any { (start, end) ->
+            !date.isBefore(start) && !date.isAfter(end)
+        }
+        if (inOvulation) {
+            return listOf(
+                PluginCalendarMark(
+                    tone = PluginCalendarTone.SECONDARY,
+                    style = PluginCalendarMarkStyle.DOT,
+                    label = "排卵期（估算）",
                 ),
             )
         }
@@ -1088,14 +1422,22 @@ object LunaSproutPlugin : PluginModule {
         marks: List<PluginCalendarMark>,
         today: LocalDate,
     ): String {
-        val base = "${date.monthValue}月${date.dayOfMonth}日"
-        val mark = marks.firstOrNull()?.label
-        return when {
-            mark != null && date == today -> "$base，今天，$mark"
-            mark != null -> "$base，$mark"
-            date == today -> "$base，今天"
-            else -> base
+        val weekday = when (date.dayOfWeek) {
+            DayOfWeek.MONDAY -> "周一"
+            DayOfWeek.TUESDAY -> "周二"
+            DayOfWeek.WEDNESDAY -> "周三"
+            DayOfWeek.THURSDAY -> "周四"
+            DayOfWeek.FRIDAY -> "周五"
+            DayOfWeek.SATURDAY -> "周六"
+            DayOfWeek.SUNDAY -> "周日"
         }
+        val base = "${date.monthValue}月${date.dayOfMonth}日 $weekday"
+        val mark = marks.firstOrNull()?.label
+        return buildList {
+            add(base)
+            mark?.let { add(it) }
+            if (date == today) add("今天")
+        }.joinToString("，")
     }
 
     private fun toDataItem(
@@ -1103,47 +1445,77 @@ object LunaSproutPlugin : PluginModule {
         previous: CycleRecord?,
         today: LocalDate,
     ): PluginDataItem {
+        val isOngoing = record.endDate.isNullOrBlank()
         val periodDays = CycleCalculator.periodDays(record, today)
         val cycleDays = CycleCalculator.cycleDays(previous, record)
         val deviation = CycleCalculator.deviationDays(record)
-        val title = if (record.endDate.isNullOrBlank()) {
-            "${formatMonthDay(record.startDate)} 起 · 进行中"
+        val title = if (isOngoing) {
+            "${formatMonthDay(record.startDate)} 起"
         } else {
-            "${formatMonthDay(record.startDate)} – ${formatMonthDay(record.endDate)}"
+            "${formatMonthDay(record.startDate)} – ${formatMonthDay(record.endDate.orEmpty())}"
         }
         val subtitle = buildList {
             add("持续 $periodDays 天")
             cycleDays?.let { add("周期 $it 天") }
             deviation?.let { add("偏差 ${formatSignedDays(it)}") }
         }.joinToString(" · ")
-        val editParams = mapOf(
-            "id" to record.id,
-            "startDate" to record.startDate,
-            "endDate" to record.endDate.orEmpty(),
-            "note" to record.note,
+        val params = editParams(record)
+        val deleteAction = PluginDataAction(
+            label = "删除",
+            action = PluginAction.Host(
+                ACTION_DELETE_RECORD,
+                mapOf("id" to record.id),
+                confirm = confirmDelete,
+            ),
         )
+        val startParsed = parseDate(record.startDate)
+        val groupTitle = startParsed?.let { "${it.year}年" }.orEmpty()
         return PluginDataItem(
             id = record.id,
             title = title,
             subtitle = subtitle,
             subtitleMaxLines = 2,
             footer = record.note.takeIf { it.isNotBlank() }.orEmpty(),
-            clickAction = PluginAction.Navigate(PAGE_EDIT, editParams),
+            groupTitle = groupTitle,
+            badge = if (isOngoing) "进行中" else "",
+            trailing = if (isOngoing) "进行中" else "",
+            tone = if (isOngoing) PluginDataTone.NEGATIVE else PluginDataTone.NEUTRAL,
+            leadingArtAsset = if (isOngoing) ART_RECORD_ONGOING else ART_RECORD_DONE,
+            leadingText = if (isOngoing) "🌙" else "🌿",
+            clickAction = PluginAction.Navigate(PAGE_EDIT, params),
+            swipeLeftAction = deleteAction,
+            actionsInMenu = true,
             actions = listOf(
                 PluginDataAction(
                     label = "编辑",
-                    action = PluginAction.Navigate(PAGE_EDIT, editParams),
+                    action = PluginAction.Navigate(PAGE_EDIT, params),
                 ),
-                PluginDataAction(
-                    label = "删除",
-                    action = PluginAction.Host(
-                        ACTION_DELETE_RECORD,
-                        mapOf("id" to record.id),
-                        confirm = confirmDelete,
-                    ),
-                ),
+                deleteAction,
             ),
         )
+    }
+
+    private fun editParams(record: CycleRecord): Map<String, String> = mapOf(
+        "id" to record.id,
+        "startDate" to record.startDate,
+        "endDate" to record.endDate.orEmpty(),
+        "note" to record.note,
+    )
+
+    private fun buildRestoreParams(record: CycleRecord): Map<String, String>? {
+        val map = buildMap {
+            put("id", record.id)
+            put("startDate", record.startDate)
+            record.endDate?.let { put("endDate", it) }
+            record.predictedStartDate?.let { put("predictedStartDate", it) }
+            put("predictionSource", record.predictionSource)
+            record.predictionCycleDays?.let { put("predictionCycleDays", it.toString()) }
+            if (record.note.isNotBlank()) put("note", record.note)
+            if (record.createdAt.isNotBlank()) put("createdAt", record.createdAt)
+        }
+        if (map.size > MAX_RESTORE_PARAMS) return null
+        if (map.values.any { it.length > MAX_RESTORE_PARAM_LENGTH }) return null
+        return map
     }
 
     private fun readProfile(storage: PluginStorage): CycleProfile {
@@ -1175,12 +1547,19 @@ object LunaSproutPlugin : PluginModule {
     private fun phaseLabel(info: CyclePhaseInfo): String = when (info.phase) {
         CyclePhase.PERIOD -> "经期第 ${info.periodDay ?: 1} 天"
         CyclePhase.PRE_PERIOD -> when (info.daysUntilNext) {
-            0 -> "预计今天开始"
-            else -> "距预计还有 ${info.daysUntilNext} 天"
+            0 -> "预计窗口内"
+            else -> "距预计约 ${info.daysUntilNext} 天"
         }
 
         CyclePhase.OVULATION -> "排卵期（估算）"
-        CyclePhase.GENERAL -> "日常"
+        CyclePhase.GENERAL -> "日常关怀"
+    }
+
+    private fun phaseArtAsset(phase: CyclePhase): String = when (phase) {
+        CyclePhase.PERIOD -> ART_PHASE_PERIOD
+        CyclePhase.PRE_PERIOD -> ART_PHASE_PRE_PERIOD
+        CyclePhase.OVULATION -> ART_PHASE_OVULATION
+        CyclePhase.GENERAL -> ART_PHASE_GENERAL
     }
 
     private fun phaseEmoji(phase: CyclePhase): String = when (phase) {
@@ -1218,6 +1597,20 @@ object LunaSproutPlugin : PluginModule {
         return parsed.format(monthDayFormatter)
     }
 
+    private fun formatWindowRange(start: LocalDate, end: LocalDate): String =
+        if (start.monthValue == end.monthValue) {
+            "${start.monthValue}月${start.dayOfMonth}日–${end.dayOfMonth}日"
+        } else {
+            "${start.format(monthDayFormatter)}–${end.format(monthDayFormatter)}"
+        }
+
+    private fun formatRecordRange(record: CycleRecord, today: LocalDate): String {
+        val start = formatMonthDay(record.startDate)
+        val end = record.endDate?.takeIf { it.isNotBlank() }?.let(::formatMonthDay)
+            ?: "${today.format(monthDayFormatter)}（进行中）"
+        return "$start–$end"
+    }
+
     private fun formatSignedDays(days: Int): String = when {
         days > 0 -> "+$days 天"
         days < 0 -> "$days 天"
@@ -1239,6 +1632,10 @@ internal const val MAX_WEIGHT_KG = 300.0
 internal const val PREDICTION_BASELINE = "baseline"
 internal const val MAX_PREDICTION_CYCLES = 6
 internal const val CALENDAR_PREDICTION_CYCLES = 3
+internal const val RECENT_CYCLE_WINDOW_SAMPLES = 6
+internal const val MAX_WINDOW_SPREAD_DAYS = 4
+internal const val MAX_RESTORE_PARAMS = 16
+internal const val MAX_RESTORE_PARAM_LENGTH = 400
 
 /** 提醒内容模式：只在经期与预计开始前 [PRE_PERIOD_DAYS] 天内提醒，或每天提醒。 */
 internal const val REMINDER_MODE_CYCLE = "cycle"

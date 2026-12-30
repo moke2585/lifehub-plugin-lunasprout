@@ -4,6 +4,12 @@
   "title": "经期记录",
   "nodes": [
     {
+      "type": "banner",
+      "tone": "info",
+      "title": "日期自动防重叠",
+      "message": "保存时会自动检查是否与已有记录重叠；点下方快捷按钮可按默认经期天数自动填入结束日。"
+    },
+    {
       "type": "datePicker",
       "id": "startDate",
       "placeholder": "选择开始日期",
@@ -14,18 +20,29 @@
       "id": "endDate",
       "label": "结束日期",
       "allowEmpty": true,
-      "emptyLabel": "进行中"
+      "emptyLabel": "进行中",
+      "help": "正在经期中可留空；历史补录可点下方快捷按钮按默认天数填入。"
+    },
+    {
+      "type": "button",
+      "label": "按默认经期填入结束日",
+      "emphasis": "secondary",
+      "action": {
+        "type": "host",
+        "actionId": "com.lifehub.plugin.lunasprout.fill_default_end"
+      }
     },
     {
       "type": "input",
       "id": "note",
       "label": "备注",
-      "placeholder": "例如：痛经、流量偏多（可选）",
+      "placeholder": "例如：轻微腹痛、早睡、热敷（可选，仅本机保存）",
       "multiline": true
     },
     {
       "type": "button",
-      "label": "保存",
+      "label": "保存记录",
+      "emphasis": "primary",
       "action": {
         "type": "host",
         "actionId": "com.lifehub.plugin.lunasprout.save_record"

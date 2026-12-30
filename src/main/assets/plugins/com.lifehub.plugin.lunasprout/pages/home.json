@@ -36,12 +36,14 @@
         {
           "type": "section",
           "title": "温馨提示",
+          "help": "按你当前所处阶段提供生活护理与舒缓建议，仅供参考，不构成医疗诊断。",
+          "backgroundAsset": "art/tips_bg.webp",
           "children": [
             {
               "type": "recordList",
               "sourceId": "lunasprout_tips",
               "emptyTitle": "暂无提示",
-              "emptyMessage": "记录经期后会按所处阶段给出提示。"
+              "emptyMessage": "记录经期后会按所处阶段给出温和的生活提示。"
             }
           ]
         }
@@ -66,10 +68,30 @@
           }
         },
         {
-          "type": "recordList",
-          "sourceId": "lunasprout_history",
-          "emptyTitle": "还没有经期记录",
-          "emptyMessage": "点「经期来了」开始记录，或补录一次历史经期。"
+          "type": "section",
+          "title": "周期趋势",
+          "help": "展示最近 6 次实际周期天数；21–35 天均属常见波动范围，可切换柱状/折线视图。",
+          "children": [
+            {
+              "type": "barChart",
+              "sourceId": "lunasprout_stats",
+              "title": "最近周期天数",
+              "showStyleToggle": true
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "经期记录",
+          "children": [
+            {
+              "type": "recordList",
+              "sourceId": "lunasprout_history",
+              "collapsedCount": 5,
+              "emptyTitle": "还没有经期记录",
+              "emptyMessage": "点「经期来了」开始记录，或点右上角补录一次历史经期。"
+            }
+          ]
         }
       ]
     }

@@ -2,6 +2,7 @@ package com.lifehub.app.plugins
 
 import com.lifehub.app.plugin.runtime.dataSourceKey
 import com.lifehub.app.plugins.testing.FakePluginStorage
+import com.lifehub.pluginapi.PluginAction
 import com.lifehub.pluginapi.PluginActionContext
 import com.lifehub.pluginapi.PluginActionRequest
 import com.lifehub.pluginapi.PluginActionResult
@@ -231,7 +232,9 @@ class LunaSproutPluginTest {
         val todayCell = currentMonth.days.first { it.date == today.toString() }
         assertTrue(todayCell.today)
         assertEquals(PluginCalendarMarkStyle.DASHED, todayCell.marks.single().style)
-        assertEquals(2, currentMonth.legend.size)
+        assertEquals(3, currentMonth.legend.size)
+        assertTrue(todayCell.label.contains("预计经期"))
+        assertTrue(todayCell.label.contains("今天"))
     }
 
     @Test
@@ -481,6 +484,108 @@ class LunaSproutPluginTest {
         val samples = (1..20).map { CycleTips.pick(CyclePhase.PERIOD, Random(it)).sorted() }
 
         assertTrue(samples.distinct().size > 1)
+    }
+
+    @Test
+    fun deleteRecordProvidesUndoAndRestoresRecord() {
+        val id = insert(start = today.minusDays(20), end = today.minusDays(16), note = "热敷舒缓")
+
+        val deleted = action(LunaSproutPlugin.ACTION_DELETE_RECORD, mapOf("id" to id))
+
+        assertTrue(deleted is PluginActionResult.Refresh)
+        val refresh = deleted as PluginActionResult.Refresh
+        assertEquals("撤销", refresh.undoLabel)
+        val undoHost = refresh.undoAction as PluginAction.Host
+        assertEquals(LunaSproutPlugin.ACTION_RESTORE_RECORD, undoHost.actionId)
+        assertTrue(records().isEmpty())
+
+        val restored = action(LunaSproutPlugin.ACTION_RESTORE_RECORD, undoHost.params)
+        assertTrue(restored is PluginActionResult.Refresh)
+        assertEquals(1, records().size)
+        assertEquals("热敷舒缓", records().single().note)
+
+        // 重复恢复应拒绝
+        val duplicate = action(LunaSproutPlugin.ACTION_RESTORE_RECORD, undoHost.params)
+        assertTrue(duplicate is PluginActionResult.Failure)
+    }
+
+    @Test
+    fun selectDayOpensExistingRecordOrPrefillsNewDate() {
+        val id = insert(start = today.minusDays(10), end = today.minusDays(6), note = "测试备注")
+
+        val hit = action(
+            LunaSproutPlugin.ACTION_SELECT_DAY,
+            mapOf("date" to today.minusDays(8).toString()),
+        )
+        assertTrue(hit is PluginActionResult.Navigate)
+        val hitParams = (hit as PluginActionResult.Navigate).params
+        assertEquals(id, hitParams["id"])
+        assertEquals("测试备注", hitParams["note"])
+
+        val blank = action(
+            LunaSproutPlugin.ACTION_SELECT_DAY,
+            mapOf("date" to today.minusDays(2).toString()),
+        )
+        assertTrue(blank is PluginActionResult.Navigate)
+        val blankParams = (blank as PluginActionResult.Navigate).params
+        assertNull(blankParams["id"])
+        assertEquals(today.minusDays(2).toString(), blankParams["startDate"])
+    }
+
+    @Test
+    fun fillDefaultEndCalculatesClampedEndDate() {
+        val start = today.minusDays(12)
+        val filled = action(
+            LunaSproutPlugin.ACTION_FILL_DEFAULT_END,
+            mapOf("startDate" to start.toString(), "note" to "补录"),
+        )
+        assertTrue(filled is PluginActionResult.Navigate)
+        val params = (filled as PluginActionResult.Navigate).params
+        assertEquals(start.plusDays((DEFAULT_PERIOD_DAYS - 1).toLong()).toString(), params["endDate"])
+        assertEquals("补录", params["note"])
+
+        // 距今不足默认经期天数时，封口到今天
+        val recent = action(
+            LunaSproutPlugin.ACTION_FILL_DEFAULT_END,
+            mapOf("startDate" to today.minusDays(1).toString()),
+        )
+        assertEquals(today.toString(), (recent as PluginActionResult.Navigate).params["endDate"])
+    }
+
+    @Test
+    fun predictionWindowUsesRecentCycleSamplesAndGentleLateWording() {
+        insert(start = today.minusDays(92), end = today.minusDays(88))
+        insert(start = today.minusDays(64), end = today.minusDays(60))
+        insert(start = today.minusDays(34), end = today.minusDays(30))
+
+        val status = data(LunaSproutPlugin.SOURCE_STATUS)
+        assertEquals("比预计晚", status.metrics.first().label)
+        assertTrue(status.periodLabel.contains("预计"))
+        assertTrue(status.metrics.any { it.label == "本周期进度" && it.ratio != null })
+
+        val tips = data(LunaSproutPlugin.SOURCE_TIPS)
+        assertTrue(tips.items.first().title.contains("比预计晚"))
+        assertTrue(tips.items.all { !it.leadingArtAsset.isNullOrBlank() })
+
+        val stats = data(LunaSproutPlugin.SOURCE_STATS)
+        assertEquals(2, stats.bars.size)
+        assertTrue(stats.chartTotal.contains("均值"))
+    }
+
+    @Test
+    fun historyItemsCarryArtBadgesAndClearAllDataWipesStorage() {
+        action(LunaSproutPlugin.ACTION_START_PERIOD)
+        action(LunaSproutPlugin.ACTION_SET_REMINDER_ENABLED, mapOf("remindEnabled" to "true"))
+
+        val history = data(LunaSproutPlugin.SOURCE_HISTORY)
+        assertEquals("进行中", history.items.single().badge)
+        assertEquals("art/record_ongoing.webp", history.items.single().leadingArtAsset)
+        assertTrue(history.items.single().actionsInMenu)
+
+        val cleared = action(LunaSproutPlugin.ACTION_CLEAR_ALL_DATA)
+        assertTrue(cleared is PluginActionResult.Navigate)
+        assertTrue(records().isEmpty())
+        assertFalse(LunaSproutPlugin.loadReminder(storage).enabled)
     }
 
     // ------------------------------------------------------------------
